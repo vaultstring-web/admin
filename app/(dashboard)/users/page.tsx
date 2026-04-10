@@ -12,10 +12,11 @@ import {
   getUserOverview,
   updateUserStatus,
   updateKYCStatus,
-  getUserActivity,
+  getUserTimeline,
   deleteUser,
   updateUserRole,
   updateUserProfile,
+  createUser,
   type User,
   type AuditLog,
 } from '@/lib/api';
@@ -26,6 +27,8 @@ import { DetailDrawer } from '@/components/monitoring/DetailDrawer';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { downloadCsv } from '@/lib/csv';
+import { Button as CustomButton } from '@/components/customers/Button';
 
 export default function UsersPage() {
   const { isAuthenticated, isLoading: sessionLoading } = useSession();
@@ -41,13 +44,32 @@ export default function UsersPage() {
 
   const [filterUserType, setFilterUserType] = useState<string>('');
   const [filterKycStatus, setFilterKycStatus] = useState<string>('');
+  const [filterSearch, setFilterSearch] = useState<string>('');
+  const [sortBy, setSortBy] = useState<string>('created_at');
+  const [sortDir, setSortDir] = useState<string>('DESC');
 
   const apiFilters = useMemo(() => {
     return {
       userType: filterUserType || undefined,
       kycStatus: filterKycStatus || undefined,
+      q: filterSearch || undefined,
+      sortBy,
+      sortDir,
     };
-  }, [filterUserType, filterKycStatus]);
+  }, [filterUserType, filterKycStatus, filterSearch, sortBy, sortDir]);
+
+  // Selected customer state
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [overview, setOverview] = useState<{
+    user?: User;
+    walletsTotal?: number;
+    transactionsTotal?: number;
+    auditTotal?: number;
+    securityTotal?: number;
+    risk?: Record<string, unknown>;
+  } | null>(null);
 
   useEffect(() => {
     if (sessionLoading || !isAuthenticated) {
@@ -69,8 +91,11 @@ export default function UsersPage() {
       }
     };
 
-    const mapAccount = (isActive?: boolean): AccountStatus =>
-      isActive ? AccountStatus.ACTIVE : AccountStatus.BLOCKED;
+    const mapAccount = (isActive?: boolean, userStatus?: string): AccountStatus => {
+      const normalized = (userStatus || '').toLowerCase();
+      if (normalized === 'deleted' || normalized === 'blocked') return AccountStatus.BLOCKED;
+      return isActive ? AccountStatus.ACTIVE : AccountStatus.BLOCKED;
+    };
 
     const fetchUsers = async () => {
       setLoading(true);
@@ -100,7 +125,7 @@ export default function UsersPage() {
             phone: u.phone || '',
             registrationDate: u.created_at,
             kycStatus: mapKYC(u.kyc_status),
-            accountStatus: mapAccount(u.is_active),
+            accountStatus: mapAccount(u.is_active, u.user_status),
             riskScore:
               typeof u.risk_score === 'string'
                 ? Math.min(100, Math.max(0, parseFloat(u.risk_score)))
@@ -135,19 +160,7 @@ export default function UsersPage() {
     fetchUsers();
   }, [sessionLoading, isAuthenticated, page, limit, apiFilters]);
 
-  // Find the selected customer or fetch it
-  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
-  const [loadingDetail, setLoadingDetail] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [overview, setOverview] = useState<{
-    user?: User;
-    walletsTotal?: number;
-    transactionsTotal?: number;
-    auditTotal?: number;
-    securityTotal?: number;
-    risk?: Record<string, unknown>;
-  } | null>(null);
-
+  // Handle selection
   useEffect(() => {
     if (!selectedCustomerId) {
       setSelectedCustomer(null);
@@ -156,22 +169,30 @@ export default function UsersPage() {
       return;
     }
 
-    const fetchCustomerDetail = async () => {
+    setDrawerOpen(true);
+
+    const fetchAllData = async () => {
       setLoadingDetail(true);
       try {
-        const response = await getUserById(selectedCustomerId);
-        if (response.error) {
-          console.error('Failed to fetch user detail:', response.error);
-          // Try to use cached version
-          const cached = customers.find(c => c.id === selectedCustomerId);
-          if (cached) {
-            setSelectedCustomer(cached);
-          }
-          return;
+        // Fetch overview and detail in parallel
+        const [overviewRes, detailRes] = await Promise.all([
+          getUserOverview(selectedCustomerId),
+          getUserById(selectedCustomerId)
+        ]);
+
+        if (overviewRes.data) {
+          setOverview({
+            user: overviewRes.data.user,
+            walletsTotal: overviewRes.data.wallets?.total,
+            transactionsTotal: overviewRes.data.transactions?.total,
+            auditTotal: overviewRes.data.audit_logs?.total,
+            securityTotal: overviewRes.data.security_events?.total,
+            risk: overviewRes.data.risk,
+          });
         }
 
-        if (response.data) {
-          const u = response.data;
+        if (detailRes.data) {
+          const u = detailRes.data;
           const mapKYC = (status?: string): KYCStatus => {
             switch ((status || '').toLowerCase()) {
               case 'verified':
@@ -183,26 +204,28 @@ export default function UsersPage() {
                 return KYCStatus.PENDING;
             }
           };
-          const mapAccount = (isActive?: boolean): AccountStatus =>
-            isActive ? AccountStatus.ACTIVE : AccountStatus.BLOCKED;
+          const mapAccount = (isActive?: boolean, userStatus?: string): AccountStatus => {
+            const normalized = (userStatus || '').toLowerCase();
+            if (normalized === 'deleted' || normalized === 'blocked') return AccountStatus.BLOCKED;
+            return isActive ? AccountStatus.ACTIVE : AccountStatus.BLOCKED;
+          };
 
-          // Fetch activity logs
-          const activityResponse = await getUserActivity(selectedCustomerId);
-          const auditLogs: AuditLog[] = activityResponse.data?.logs || [];
+          // Fetch unified user timeline.
+          const timelineResponse = await getUserTimeline(selectedCustomerId);
+          const auditLogs: AuditLog[] = (timelineResponse.data?.items || []).map((item) => ({
+            id: item.id,
+            action: item.action,
+            user_email: item.actor,
+            created_at: item.timestamp,
+            error_message: item.description,
+          }));
 
           const loginSuccessLogs = auditLogs.filter(log => log.action === 'LOGIN_SUCCESS');
           const loginFailedLogs = auditLogs.filter(log => log.action === 'LOGIN_FAILED');
-          const loginAttempts = loginSuccessLogs.length + loginFailedLogs.length;
-          const failedLoginAttempts = loginFailedLogs.length;
-
-          const lastLogin = loginSuccessLogs[0];
-          const lastFailedLogin = loginFailedLogs[0];
-
+          
           const ipSet = new Set<string>();
           auditLogs.forEach(log => {
-            if (log.ip_address) {
-              ipSet.add(log.ip_address);
-            }
+            if (log.ip_address) ipSet.add(log.ip_address);
           });
 
           const customerDetail: Customer = {
@@ -214,42 +237,21 @@ export default function UsersPage() {
             phone: u.phone || '',
             registrationDate: u.created_at,
             kycStatus: mapKYC(u.kyc_status),
-            accountStatus: mapAccount(u.is_active),
-            riskScore:
-              typeof u.risk_score === 'number'
-                ? Math.min(100, Math.max(0, u.risk_score))
-                : 0,
+            accountStatus: mapAccount(u.is_active, u.user_status),
+            riskScore: typeof u.risk_score === 'number' ? Math.min(100, Math.max(0, u.risk_score)) : 0,
             avatarUrl: '/placeholder-user.jpg',
             kycDocuments: [],
-            auditLogs: auditLogs.map((log) => {
-              const reasonFromNewValues =
-                log.new_values && typeof log.new_values === 'object' && 'reason' in log.new_values
-                  ? String((log.new_values as Record<string, unknown>).reason || '')
-                  : log.new_values && typeof log.new_values === 'object'
-                  ? JSON.stringify(log.new_values)
-                  : '';
-              return {
-                id: log.id || `LOG-${Date.now()}`,
-                action: log.action || 'UNKNOWN',
-                adminId: log.user_email || 'SYSTEM',
-                timestamp: log.created_at || new Date().toISOString(),
-                reason:
-                  log.action === 'LOGIN_SUCCESS'
-                    ? `Login from ${log.ip_address || 'unknown IP'} via ${log.user_agent || 'unknown device'}`
-                    : log.action === 'LOGIN_FAILED'
-                    ? `Failed login from ${log.ip_address || 'unknown IP'} via ${log.user_agent || 'unknown device'}${log.error_message ? ` (${log.error_message})` : ''}`
-                    : reasonFromNewValues ||
-                      log.error_message ||
-                      log.request_id ||
-                      '',
-              };
-            }),
-            loginAttempts,
-            failedLoginAttempts,
-            lastLoginAt: lastLogin?.created_at,
-            lastLoginIP: lastLogin?.ip_address,
-            lastFailedLoginAt: lastFailedLogin?.created_at,
-            lastFailedLoginIP: lastFailedLogin?.ip_address,
+            auditLogs: auditLogs.map((log) => ({
+              id: log.id || `LOG-${Date.now()}`,
+              action: log.action || 'UNKNOWN',
+              adminId: log.user_email || 'SYSTEM',
+              timestamp: log.created_at || new Date().toISOString(),
+              reason: log.action === 'LOGIN_SUCCESS' ? `Login from ${log.ip_address}` : log.error_message || '',
+            })),
+            loginAttempts: loginSuccessLogs.length + loginFailedLogs.length,
+            failedLoginAttempts: loginFailedLogs.length,
+            lastLoginAt: loginSuccessLogs[0]?.created_at,
+            lastLoginIP: loginSuccessLogs[0]?.ip_address,
             uniqueLoginIPs: ipSet.size || undefined,
             address: {
               street: '',
@@ -260,42 +262,22 @@ export default function UsersPage() {
           };
 
           setSelectedCustomer(customerDetail);
+        } else {
+          // Fallback to list data if API fails
+          const cached = customers.find(c => c.id === selectedCustomerId);
+          if (cached) setSelectedCustomer(cached);
         }
-      } catch (err: unknown) {
-        console.error('Failed to fetch customer detail:', err);
-        // Try to use cached version
+      } catch (err) {
+        console.error('Failed to fetch customer data:', err);
         const cached = customers.find(c => c.id === selectedCustomerId);
-        if (cached) {
-          setSelectedCustomer(cached);
-        }
+        if (cached) setSelectedCustomer(cached);
       } finally {
         setLoadingDetail(false);
       }
     };
 
-    fetchCustomerDetail();
-  }, [selectedCustomerId, customers]);
-
-  useEffect(() => {
-    if (!selectedCustomerId) return;
-    setDrawerOpen(true);
-    const load = async () => {
-      const res = await getUserOverview(selectedCustomerId);
-      if (res.data) {
-        setOverview({
-          user: res.data.user,
-          walletsTotal: res.data.wallets?.total,
-          transactionsTotal: res.data.transactions?.total,
-          auditTotal: res.data.audit_logs?.total,
-          securityTotal: res.data.security_events?.total,
-          risk: res.data.risk,
-        });
-      } else {
-        setOverview(null);
-      }
-    };
-    void load();
-  }, [selectedCustomerId]);
+    void fetchAllData();
+  }, [selectedCustomerId]); // Only depend on selectedCustomerId
 
   // Handle status updates - actually calls backend
   const handleUpdateStatus = async (id: string, newStatus: KYCStatus | AccountStatus, reason?: string) => {
@@ -342,8 +324,11 @@ export default function UsersPage() {
               return KYCStatus.PENDING;
           }
         };
-        const mapAccount = (isActive?: boolean): AccountStatus =>
-          isActive ? AccountStatus.ACTIVE : AccountStatus.BLOCKED;
+        const mapAccount = (isActive?: boolean, userStatus?: string): AccountStatus => {
+          const normalized = (userStatus || '').toLowerCase();
+          if (normalized === 'deleted' || normalized === 'blocked') return AccountStatus.BLOCKED;
+          return isActive ? AccountStatus.ACTIVE : AccountStatus.BLOCKED;
+        };
 
         const updatedCustomer: Customer = {
           id: u.id,
@@ -353,7 +338,7 @@ export default function UsersPage() {
           phone: u.phone || '',
           registrationDate: u.created_at,
           kycStatus: mapKYC(u.kyc_status),
-          accountStatus: mapAccount(u.is_active),
+          accountStatus: mapAccount(u.is_active, u.user_status),
           riskScore: typeof u.risk_score === 'number' ? Math.min(100, Math.max(0, u.risk_score)) : 0,
           avatarUrl: '/placeholder-user.jpg',
           kycDocuments: [],
@@ -404,8 +389,11 @@ export default function UsersPage() {
               return KYCStatus.PENDING;
           }
         };
-        const mapAccount = (isActive?: boolean): AccountStatus =>
-          isActive ? AccountStatus.ACTIVE : AccountStatus.BLOCKED;
+        const mapAccount = (isActive?: boolean, userStatus?: string): AccountStatus => {
+          const normalized = (userStatus || '').toLowerCase();
+          if (normalized === 'deleted' || normalized === 'blocked') return AccountStatus.BLOCKED;
+          return isActive ? AccountStatus.ACTIVE : AccountStatus.BLOCKED;
+        };
         const updatedCustomer: Customer = {
           id: u.id,
           firstName: u.first_name || '',
@@ -415,7 +403,7 @@ export default function UsersPage() {
           phone: u.phone || '',
           registrationDate: u.created_at,
           kycStatus: mapKYC(u.kyc_status),
-          accountStatus: mapAccount(u.is_active),
+          accountStatus: mapAccount(u.is_active, u.user_status),
           riskScore: typeof u.risk_score === 'number' ? Math.min(100, Math.max(0, u.risk_score)) : 0,
           avatarUrl: '/placeholder-user.jpg',
           kycDocuments: [],
@@ -462,8 +450,11 @@ export default function UsersPage() {
               return KYCStatus.PENDING;
           }
         };
-        const mapAccount = (isActive?: boolean): AccountStatus =>
-          isActive ? AccountStatus.ACTIVE : AccountStatus.BLOCKED;
+        const mapAccount = (isActive?: boolean, userStatus?: string): AccountStatus => {
+          const normalized = (userStatus || '').toLowerCase();
+          if (normalized === 'deleted' || normalized === 'blocked') return AccountStatus.BLOCKED;
+          return isActive ? AccountStatus.ACTIVE : AccountStatus.BLOCKED;
+        };
         const updatedCustomer: Customer = {
           id: u.id,
           firstName: u.first_name || '',
@@ -473,7 +464,7 @@ export default function UsersPage() {
           phone: u.phone || '',
           registrationDate: u.created_at,
           kycStatus: mapKYC(u.kyc_status),
-          accountStatus: mapAccount(u.is_active),
+          accountStatus: mapAccount(u.is_active, u.user_status),
           riskScore: typeof u.risk_score === 'number' ? Math.min(100, Math.max(0, u.risk_score)) : 0,
           avatarUrl: '/placeholder-user.jpg',
           kycDocuments: [],
@@ -520,6 +511,50 @@ export default function UsersPage() {
     }
   };
 
+  const handleExportCSV = () => {
+    const rows = customers.map(c => ({
+      id: c.id,
+      name: `${c.firstName} ${c.lastName}`,
+      email: c.email,
+      role: c.role || 'N/A',
+      kyc: c.kycStatus,
+      account: c.accountStatus,
+      risk: c.riskScore,
+      joined: new Date(c.registrationDate).toLocaleDateString(),
+    }));
+
+    downloadCsv(
+      rows,
+      [
+        { key: 'id', header: 'ID' },
+        { key: 'name', header: 'Full Name' },
+        { key: 'email', header: 'Email' },
+        { key: 'role', header: 'Role' },
+        { key: 'kyc', header: 'KYC Status' },
+        { key: 'account', header: 'Account Status' },
+        { key: 'risk', header: 'Risk Score' },
+        { key: 'joined', header: 'Registration Date' },
+      ],
+      `users-export-${new Date().toISOString().split('T')[0]}.csv`
+    );
+  };
+
+  const handleAddCustomer = async (data: any) => {
+    try {
+      const response = await createUser(data);
+      if (response.error) {
+        toast.error(`Failed to create user: ${response.error}`);
+        return;
+      }
+      toast.success('User created successfully');
+      // Refresh list
+      setPage(1);
+    } catch (err: unknown) {
+      console.error('Failed to add customer:', err);
+      toast.error('An unexpected error occurred');
+    }
+  };
+
   if (loading && customers.length === 0) {
     return (
       <div className="min-h-screen bg-neutral-light-bg dark:bg-neutral-dark-bg flex items-center justify-center">
@@ -548,10 +583,30 @@ export default function UsersPage() {
             )}
 
             <Card>
-              <CardHeader>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm">Filters</CardTitle>
+                <CustomButton 
+                    variant="outline" 
+                    size="xs" 
+                    onClick={handleExportCSV}
+                    disabled={customers.length === 0}
+                >
+                    Export CSV
+                </CustomButton>
               </CardHeader>
               <CardContent className="space-y-3">
+                <div className="space-y-2">
+                  <Label htmlFor="search">Search</Label>
+                  <Input
+                    id="search"
+                    placeholder="Search by Email or ID..."
+                    value={filterSearch}
+                    onChange={(e) => {
+                      setFilterSearch(e.target.value);
+                      setPage(1);
+                    }}
+                  />
+                </div>
                 <div className="space-y-2">
                   <Label htmlFor="userType">User type</Label>
                   <Input
@@ -576,6 +631,35 @@ export default function UsersPage() {
                     }}
                   />
                 </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="sortBy">Sort by</Label>
+                    <select
+                      id="sortBy"
+                      className="w-full h-9 px-3 py-1 text-sm border rounded-md bg-transparent focus:ring-1 focus:ring-ring outline-none"
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value)}
+                    >
+                      <option value="created_at">Joined Date</option>
+                      <option value="email">Email</option>
+                      <option value="first_name">First Name</option>
+                      <option value="last_name">Last Name</option>
+                      <option value="risk_score">Risk Score</option>
+                    </select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="sortDir">Direction</Label>
+                    <select
+                      id="sortDir"
+                      className="w-full h-9 px-3 py-1 text-sm border rounded-md bg-transparent focus:ring-1 focus:ring-ring outline-none"
+                      value={sortDir}
+                      onChange={(e) => setSortDir(e.target.value)}
+                    >
+                      <option value="DESC">Descending</option>
+                      <option value="ASC">Ascending</option>
+                    </select>
+                  </div>
+                </div>
               </CardContent>
             </Card>
           </>
@@ -586,6 +670,7 @@ export default function UsersPage() {
           onSelectCustomer={(id) => {
             setSelectedCustomerId(id);
           }}
+          onAddCustomer={handleAddCustomer}
           loading={loading}
           page={page}
           total={total}

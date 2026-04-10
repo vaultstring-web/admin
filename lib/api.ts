@@ -69,8 +69,13 @@ export async function apiFetch<T>(
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
+      
+      // Map common error patterns
+      const errorMessage = errorData.error || errorData.message || `HTTP ${response.status}: ${response.statusText}`;
+      
       return {
-        error: errorData.error || errorData.message || `HTTP ${response.status}: ${response.statusText}`,
+        error: errorMessage,
+        message: errorMessage, // Support both error and message fields
         validation_errors: errorData.validation_errors,
       };
     }
@@ -193,6 +198,7 @@ export interface User {
   phone?: string;
   user_type?: string;
   is_active?: boolean;
+  user_status?: string;
   kyc_status?: string;
   risk_score?: number;
   country_code?: string;
@@ -211,6 +217,9 @@ export interface UsersResponse {
 export interface UsersFilters {
   kycStatus?: string;
   userType?: string;
+  q?: string;
+  sortBy?: string;
+  sortDir?: string;
 }
 
 export async function getUsers(limit = 50, offset = 0, filters?: UsersFilters): Promise<ApiResponse<UsersResponse>> {
@@ -221,8 +230,18 @@ export async function getUsers(limit = 50, offset = 0, filters?: UsersFilters): 
 
   if (filters?.kycStatus) params.append('kyc_status', filters.kycStatus);
   if (filters?.userType) params.append('user_type', filters.userType);
+  if (filters?.q) params.append('q', filters.q);
+  if (filters?.sortBy) params.append('sort_by', filters.sortBy);
+  if (filters?.sortDir) params.append('sort_dir', filters.sortDir);
 
   return apiFetch<UsersResponse>(`/admin/users?${params.toString()}`);
+}
+
+export async function createUser(data: Partial<User> & { password?: string }): Promise<ApiResponse<User>> {
+  return apiFetch<User>(`/admin/users`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
 }
 
 export async function getUserById(id: string): Promise<ApiResponse<User>> {
@@ -396,6 +415,26 @@ export async function getUserActivity(
 ): Promise<ApiResponse<{ logs: AuditLog[]; total?: number }>> {
   return apiFetch<{ logs: AuditLog[]; total?: number }>(
     `/admin/users/${userId}/activity?limit=${limit}&offset=${offset}`
+  );
+}
+
+export interface UserTimelineEvent {
+  id: string;
+  category: string;
+  action: string;
+  timestamp: string;
+  actor?: string;
+  description?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export async function getUserTimeline(
+  userId: string,
+  limit = 100,
+  offset = 0
+): Promise<ApiResponse<{ items: UserTimelineEvent[]; total?: number }>> {
+  return apiFetch<{ items: UserTimelineEvent[]; total?: number }>(
+    `/admin/users/${userId}/timeline?limit=${limit}&offset=${offset}`
   );
 }
 
