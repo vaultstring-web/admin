@@ -74,6 +74,14 @@ export function SecurityEventsTable({
   const getEventType = (event: SecurityEvent) => (event.event_type || event.type || 'unknown') as string
   const getIPAddress = (event: SecurityEvent) => (event.ip_address || '') as string
   const getUserID = (event: SecurityEvent) => (event.user_id || '') as string
+  const getStatusLabel = (event: SecurityEvent) =>
+    String(event.status || 'open').replace(/_/g, ' ')
+  const getSeverity = (event: SecurityEvent) => String(event.severity || 'low')
+  const formatCreatedAt = (value?: string) => {
+    if (!value) return '—'
+    const d = new Date(value)
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString()
+  }
 
   const totalPages = Math.ceil(total / limit)
 
@@ -154,8 +162,8 @@ export function SecurityEventsTable({
                   </TableCell>
                 </TableRow>
               ) : (
-                events.map((event) => (
-                  <TableRow key={event.id}>
+                events.map((event, idx) => (
+                  <TableRow key={event.id || `event-${idx}`}>
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-2">
                         <ShieldAlert className="h-4 w-4 text-muted-foreground" />
@@ -163,8 +171,8 @@ export function SecurityEventsTable({
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Badge variant={getSeverityColor(event.severity)}>
-                        {event.severity}
+                      <Badge variant={getSeverityColor(getSeverity(event))}>
+                        {getSeverity(event)}
                       </Badge>
                     </TableCell>
                     <TableCell>
@@ -191,11 +199,11 @@ export function SecurityEventsTable({
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline" className="capitalize">
-                        {event.status.replace(/_/g, ' ')}
+                        {getStatusLabel(event)}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-muted-foreground">
-                      {new Date(event.created_at).toLocaleString()}
+                      {formatCreatedAt(event.created_at)}
                     </TableCell>
                     <TableCell className="text-right">
                       <DropdownMenu>

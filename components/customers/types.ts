@@ -20,6 +20,18 @@ export interface AuditLog {
   details?: string;
 }
 
+export interface UserDevice {
+  id: string;
+  user_id: string;
+  device_hash: string;
+  device_name?: string;
+  country_code?: string;
+  ip_address?: string;
+  is_trusted: boolean;
+  last_seen_at: string;
+  created_at: string;
+}
+
 export interface Customer {
   id: string;
   firstName: string;
@@ -46,6 +58,7 @@ export interface Customer {
   lastFailedLoginAt?: string;
   lastFailedLoginIP?: string;
   uniqueLoginIPs?: number;
+  devices?: UserDevice[];
   address: {
     street: string;
     city: string;

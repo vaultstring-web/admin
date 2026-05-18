@@ -236,17 +236,11 @@ export default function BlockchainPage() {
           setSearchResult({
             txId: foundTx.tx_id,
             blockNumber: foundTx.block_number,
-            creatorMsp: 'System',
+            creatorMsp: foundTx.chaincode || 'unknown',
             status: foundTx.status,
             timestamp: foundTx.timestamp,
             chaincode: foundTx.chaincode || 'system',
             channel: foundTx.channel || 'main',
-            payload: {
-              blockHash: `hash_${foundTx.block_number}`,
-              dataHash: `data_${foundTx.block_number}`,
-              transactionCount: transactions.filter(t => t.block_number === blockNumber).length,
-              channel: foundTx.channel || 'main',
-            }
           });
         } else {
           setSearchError(`Block #${blockNumber} not found.`);
@@ -265,7 +259,7 @@ export default function BlockchainPage() {
           setSearchResult({
             txId: foundTx.tx_id,
             blockNumber: foundTx.block_number,
-            creatorMsp: 'System',
+            creatorMsp: foundTx.chaincode || 'unknown',
             status: foundTx.status,
             timestamp: foundTx.timestamp,
             chaincode: foundTx.chaincode || 'system',
@@ -303,7 +297,7 @@ export default function BlockchainPage() {
     if (!mounted) return 'Loading...';
     
     const latestNetwork = networks[0];
-    if (!latestNetwork?.last_block_time) return '2 minutes ago';
+    if (!latestNetwork?.last_block_time) return 'N/A';
     
     const blockTime = new Date(latestNetwork.last_block_time);
     const now = new Date();
@@ -356,7 +350,7 @@ export default function BlockchainPage() {
       <BlockchainHeader
         status={networkStatus}
         height={currentHeight}
-        peerCount={networks[0]?.peer_count || 4}
+        peerCount={networks[0]?.peer_count || 0}
         lastUpdate={getLastUpdateTime()}
       />
 

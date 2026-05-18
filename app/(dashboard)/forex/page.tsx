@@ -9,6 +9,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ArrowRightLeft, RefreshCw } from "lucide-react"
 import { API_BASE } from "@/lib/constants"
 
+const AFRICAN_CURRENCIES = [
+  "NGN", "ZAR", "KES", "GHS", "EGP", "MWK", "ZMW", "RWF", "UGX", "TZS",
+  "MAD", "DZD", "TND", "LYD", "SDG", "ETB", "SOS", "ERN", "DJF", "AOA",
+  "MZN", "BWP", "NAD", "SZL", "LSL", "SCR", "MUR", "MGA", "KMF", "CVE",
+  "STN", "SLE", "LRD", "GMD", "GNF", "MRU", "XOF", "XAF", "CDF", "BIF",
+  "SSP", "ZWL", "CNY", "USD", "EUR", "GBP"
+].sort()
+
 type ApiForexRate = {
   base_currency?: string;
   BaseCurrency?: string;
@@ -251,10 +259,10 @@ export default function ForexPage() {
               <SelectTrigger>
                 <SelectValue placeholder="From" />
               </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="MWK">MWK</SelectItem>
-                <SelectItem value="CNY">CNY</SelectItem>
-                <SelectItem value="ZMW">ZMW</SelectItem>
+              <SelectContent className="max-h-[300px]">
+                {AFRICAN_CURRENCIES.map(c => (
+                  <SelectItem key={c} value={c}>{c}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -263,10 +271,10 @@ export default function ForexPage() {
               <SelectTrigger>
                 <SelectValue placeholder="To" />
               </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="MWK">MWK</SelectItem>
-                <SelectItem value="CNY">CNY</SelectItem>
-                <SelectItem value="ZMW">ZMW</SelectItem>
+              <SelectContent className="max-h-[300px]">
+                {AFRICAN_CURRENCIES.map(c => (
+                  <SelectItem key={c} value={c}>{c}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>

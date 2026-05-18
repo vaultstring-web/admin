@@ -16,6 +16,8 @@ export const ROUTES = {
   COMPLIANCE: "/compliance",
   NOTIFICATIONS: "/notifications",
   SECURITY: "/security",
+  AUDIT: "/audit",
+  OPS: "/ops",
   CASES: "/cases",
   SETTINGS: "/settings",
   REPORTS: "/reports",
@@ -31,6 +33,7 @@ export const NAV_GROUPS = {
     title: "Security Center",
     items: [
       { title: "Threat Monitor", href: ROUTES.SECURITY, icon: "ShieldCheck" },
+      { title: "Audit Trail", href: ROUTES.AUDIT, icon: "FileCheck" },
       { title: "Cases", href: ROUTES.CASES, icon: "FolderKanban" },
       { title: "Compliance", href: ROUTES.COMPLIANCE, icon: "FileCheck" },
     ],
@@ -55,6 +58,7 @@ export const NAV_GROUPS = {
   reporting: {
     title: "Reporting",
     items: [
+      { title: "Operations", href: ROUTES.OPS, icon: "HelpCircle" },
       { title: "Reports", href: ROUTES.REPORTS, icon: "BarChart3" },
     ],
   },

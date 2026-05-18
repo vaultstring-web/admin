@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
-import { Download, Activity, Zap, CheckCircle2, AlertCircle, Coins } from 'lucide-react';
+import { Download, Activity, Zap, CheckCircle2, AlertCircle, Coins, Eye } from 'lucide-react';
 import { SettlementBatch, Corridor } from './types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -28,6 +28,7 @@ interface SettlementActivityProps {
   rates?: Record<string, number>;
   onRetryBatch?: (id: string) => void;
   onReconcileBatch?: (id: string) => void;
+  onViewProof?: (id: string) => void;
 }
 
 export const SettlementActivity: React.FC<SettlementActivityProps> = ({ 
@@ -38,7 +39,8 @@ export const SettlementActivity: React.FC<SettlementActivityProps> = ({
   onPageChange,
   rates = {},
   onRetryBatch,
-  onReconcileBatch
+  onReconcileBatch,
+  onViewProof
 }) => {
   const [currency, setCurrency] = useState<'MWK' | 'CNY' | 'ZMW'>('MWK');
 
@@ -216,6 +218,7 @@ export const SettlementActivity: React.FC<SettlementActivityProps> = ({
                   <TableHead className="h-12 text-[10px] font-bold uppercase">Batch ID</TableHead>
                   <TableHead className="h-12 text-[10px] font-bold uppercase">Corridor</TableHead>
                   <TableHead className="h-12 text-[10px] font-bold uppercase text-right">Volume ({currency})</TableHead>
+                  <TableHead className="h-12 text-[10px] font-bold uppercase text-center">Proof</TableHead>
                   <TableHead className="h-12 text-[10px] font-bold uppercase text-center">Status</TableHead>
                   <TableHead className="h-12 text-[10px] font-bold uppercase text-right"></TableHead>
                 </TableRow>
@@ -243,35 +246,59 @@ export const SettlementActivity: React.FC<SettlementActivityProps> = ({
                         {convertedVolume.toLocaleString(undefined, { maximumFractionDigits: 0 })}
                       </TableCell>
                       <TableCell className="text-center">
+                        <div className={cn(
+                          "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold border whitespace-nowrap",
+                          batch.proofReady
+                            ? "text-emerald-600 bg-emerald-50 border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20"
+                            : "text-amber-600 bg-amber-50 border-amber-100 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20"
+                        )}>
+                          {batch.proofReady ? "Verified" : "Missing proof"}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-center">
                         <div className={cn("inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold border whitespace-nowrap", config.class)}>
                           <StatusIcon size={10} strokeWidth={3} />
                           {batch.status}
                         </div>
                       </TableCell>
                       <TableCell className="text-right">
-                        {batch.status === 'Failed' && onRetryBatch ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-8 text-[10px] font-bold"
-                            onClick={() => onRetryBatch(batch.id)}
-                          >
-                            Retry
-                          </Button>
-                        ) : batch.status === 'Completed' && onReconcileBatch ? (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            className="h-8 text-[10px] font-bold"
-                            onClick={() => onReconcileBatch(batch.id)}
-                          >
-                            Reconcile
-                          </Button>
-                        ) : (
-                          <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-emerald-600">
-                            <Download className="h-3.5 w-3.5" />
-                          </Button>
-                        )}
+                        <div className="flex items-center justify-end gap-2">
+                          {onViewProof ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 text-[10px] font-bold"
+                              onClick={() => onViewProof(batch.id)}
+                            >
+                              <Eye className="h-3.5 w-3.5 mr-1" />
+                              View Proof
+                            </Button>
+                          ) : null}
+                          {batch.status === 'Failed' && onRetryBatch ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 text-[10px] font-bold"
+                              onClick={() => onRetryBatch(batch.id)}
+                            >
+                              Retry
+                            </Button>
+                          ) : batch.status === 'Completed' && onReconcileBatch ? (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              className="h-8 text-[10px] font-bold"
+                              disabled={!batch.proofReady}
+                              onClick={() => onReconcileBatch(batch.id)}
+                            >
+                              Reconcile
+                            </Button>
+                          ) : (
+                            <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-emerald-600">
+                              <Download className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   );

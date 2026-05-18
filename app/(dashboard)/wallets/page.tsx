@@ -2,18 +2,20 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSession } from '@/hooks/useSession';
+import { useAuth } from '@/contexts/AuthContext';
 import { WalletTable } from '@/components/blockchain/WalletTable';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { getWalletAddresses, getWalletTransactions, type WalletAddress, type Transaction } from '@/lib/api';
+import { assertApiOk, getWalletAddresses, getWalletTransactions, freezeWallet, unfreezeWallet, type WalletAddress, type Transaction } from '@/lib/api';
 import { MonitoringLayout } from '@/components/monitoring/MonitoringLayout';
 import { DetailDrawer } from '@/components/monitoring/DetailDrawer';
 
 export default function ActiveWalletsPage() {
   const { isAuthenticated, isLoading: sessionLoading } = useSession();
+  const { can } = useAuth();
 
   const [wallets, setWallets] = useState<WalletAddress[]>([]);
   const [walletPage, setWalletPage] = useState(1);
@@ -28,6 +30,7 @@ export default function ActiveWalletsPage() {
   const [q, setQ] = useState('');
   const [currency, setCurrency] = useState('');
   const [userId, setUserId] = useState('');
+  const [walletActionLoading, setWalletActionLoading] = useState(false);
 
   const filters = useMemo(() => {
     return {
@@ -43,6 +46,7 @@ export default function ActiveWalletsPage() {
     if (walletsRes.data?.addresses) {
       const normalized = walletsRes.data.addresses.map((w) => ({
         ...w,
+        id: w.id || w.wallet_id || '',
         address: w.address ?? w.wallet_address ?? '',
         network: w.network ?? 'local-ledger',
       }));
@@ -118,7 +122,7 @@ export default function ActiveWalletsPage() {
                   <Label htmlFor="walletCurrency">Currency</Label>
                   <Input
                     id="walletCurrency"
-                    placeholder="MWK / CNY / ZMW"
+                    placeholder="e.g. NGN, ZAR, KES..."
                     value={currency}
                     onChange={(e) => {
                       setCurrency(e.target.value);
@@ -173,6 +177,44 @@ export default function ActiveWalletsPage() {
             <div className="flex items-center gap-2">
               <Badge variant="outline">{selectedWallet.currency}</Badge>
               <Badge variant="secondary">{selectedWallet.network || 'local-ledger'}</Badge>
+              {can('admin.write') && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    disabled={walletActionLoading}
+                    onClick={async () => {
+                      setWalletActionLoading(true);
+                      try {
+                        const res = await freezeWallet(selectedWallet.id);
+                        assertApiOk(res, 'Failed to freeze wallet');
+                        await fetchWallets(walletPage);
+                      } finally {
+                        setWalletActionLoading(false);
+                      }
+                    }}
+                  >
+                    Freeze
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={walletActionLoading}
+                    onClick={async () => {
+                      setWalletActionLoading(true);
+                      try {
+                        const res = await unfreezeWallet(selectedWallet.id);
+                        assertApiOk(res, 'Failed to unfreeze wallet');
+                        await fetchWallets(walletPage);
+                      } finally {
+                        setWalletActionLoading(false);
+                      }
+                    }}
+                  >
+                    Unfreeze
+                  </Button>
+                </>
+              )}
             </div>
 
             <div className="overflow-x-auto">

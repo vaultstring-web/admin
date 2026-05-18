@@ -70,13 +70,16 @@ export default function SupportPage() {
   }, [fetchEvents, selected])
 
   const quickCreateTicket = async () => {
-    const title = window.prompt("Ticket title:", "Customer support request")
-    if (!title) return
+    const title = q.trim()
+    const entityId = entity.trim()
+    if (!title || !entityId) {
+      return
+    }
     await createCase({
       title,
-      priority: "medium",
+      priority: (priority.trim() as "low" | "medium" | "high" | "critical") || "medium",
       entity_type: "user",
-      entity_id: "unknown",
+      entity_id: entityId,
       note: "Created from Support page",
     })
     await fetchList(1)
@@ -95,7 +98,7 @@ export default function SupportPage() {
                 <CardTitle className="text-sm">Actions</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
-                <Button size="sm" className="w-full" onClick={quickCreateTicket}>
+                <Button size="sm" className="w-full" onClick={quickCreateTicket} disabled={!q.trim() || !entity.trim()}>
                   New ticket
                 </Button>
                 <Button variant="outline" size="sm" className="w-full" onClick={() => fetchList(1)}>

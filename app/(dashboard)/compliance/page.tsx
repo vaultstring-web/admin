@@ -21,9 +21,13 @@ import { KYCStatus } from '@/components/compliance/types';
 import {
   getKYCApplications,
   getAuditLogs,
+  getAuditIntegrity,
+  getCompanyProfile,
   getComplianceReports,
   getTransactions,
   updateKYCApplicationStatus,
+  type AuditIntegrityReport,
+  type CompanyProfileResponse,
   type KYCApplication as ApiKYCApplication,
   type AuditLog as ApiAuditLog,
   type ComplianceReport as ApiComplianceReport,
@@ -52,6 +56,8 @@ export default function CompliancePage() {
   const [flagged, setFlagged] = useState<ComplianceTx[]>([]);
   const [kycApplications, setKycApplications] = useState<KYCApplication[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [auditIntegrity, setAuditIntegrity] = useState<AuditIntegrityReport | null>(null);
+  const [companyProfile, setCompanyProfile] = useState<CompanyProfileResponse | null>(null);
   const [complianceReports, setComplianceReports] = useState<ComplianceReport[]>([]);
   const [loading, setLoading] = useState(true);
   const [kycLoading, setKycLoading] = useState(false);
@@ -166,7 +172,12 @@ export default function CompliancePage() {
 
       try {
         // Fetch audit logs
-        const auditRes = await getAuditLogs(100, 0);
+        const [auditRes, integrityRes, companyProfileRes] = await Promise.all([
+          getAuditLogs(100, 0),
+          getAuditIntegrity(1000),
+          getCompanyProfile(),
+        ]);
+
         if (auditRes.data?.logs) {
           const mappedLogs: AuditLog[] = auditRes.data.logs.map((log: ApiAuditLog) => ({
             id: log.id,
@@ -184,11 +195,17 @@ export default function CompliancePage() {
               error_message: log.error_message,
               request_id: log.request_id,
               old_values: log.old_values,
-              new_values: log.new_values
+              new_values: log.new_values,
+              trace_hash: (log as unknown as { metadata?: Record<string, unknown> }).metadata?.trace_hash,
+              trace_prev_hash: (log as unknown as { metadata?: Record<string, unknown> }).metadata?.trace_prev_hash,
             },
+            traceHash: (log as unknown as { metadata?: Record<string, unknown> }).metadata?.trace_hash as string | undefined,
+            tracePrevHash: (log as unknown as { metadata?: Record<string, unknown> }).metadata?.trace_prev_hash as string | undefined,
           }));
           setAuditLogs(mappedLogs);
         }
+        if (integrityRes.data) setAuditIntegrity(integrityRes.data);
+        if (companyProfileRes.data) setCompanyProfile(companyProfileRes.data);
 
         // Fetch compliance reports
         const reportsRes = await getComplianceReports(50, 0);
@@ -376,6 +393,42 @@ export default function CompliancePage() {
       {/* 4. Secondary Sections: Grouped in an Accordion or clean stacks */}
       <div className="grid grid-cols-1 gap-10">
         <section className="space-y-4">
+          <h3 className="text-lg font-semibold px-1">Bank-Grade Integrity & Company Profile</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div className="rounded-lg border p-4 bg-card">
+              <div className="text-xs text-muted-foreground">Audit Integrity</div>
+              <div className={`text-2xl font-bold ${auditIntegrity?.is_intact ? 'text-green-600' : 'text-red-600'}`}>
+                {auditIntegrity?.is_intact ? 'PASS' : 'FAIL'}
+              </div>
+              <div className="text-xs text-muted-foreground mt-1">
+                Verified {auditIntegrity?.verified_events ?? 0} / {auditIntegrity?.checked_events ?? 0}
+              </div>
+            </div>
+            <div className="rounded-lg border p-4 bg-card">
+              <div className="text-xs text-muted-foreground">Users</div>
+              <div className="text-2xl font-bold">{companyProfile?.users.total ?? 0}</div>
+              <div className="text-xs text-muted-foreground mt-1">
+                Active {companyProfile?.users.active ?? 0} • Blocked {companyProfile?.users.blocked ?? 0}
+              </div>
+            </div>
+            <div className="rounded-lg border p-4 bg-card">
+              <div className="text-xs text-muted-foreground">Transactions</div>
+              <div className="text-2xl font-bold">{companyProfile?.transactions.total ?? 0}</div>
+              <div className="text-xs text-muted-foreground mt-1">
+                Last 24h: {companyProfile?.transactions.last_24h ?? 0}
+              </div>
+            </div>
+            <div className="rounded-lg border p-4 bg-card">
+              <div className="text-xs text-muted-foreground">Open Security Events</div>
+              <div className="text-2xl font-bold">{companyProfile?.security.open_or_investigating_events ?? 0}</div>
+              <div className="text-xs text-muted-foreground mt-1">
+                Audit events 24h: {companyProfile?.audit.last_24h ?? 0}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="space-y-4">
           <h3 className="text-lg font-semibold px-1">Global Audit Log</h3>
           <AuditLogTable
             logs={auditLogs}
@@ -490,24 +543,9 @@ export default function CompliancePage() {
                         </a>
                       )})
                    ) : (
-                      <>
-                        <div className="flex items-center gap-3 p-3 border rounded-lg hover:bg-slate-50 transition-colors cursor-pointer group">
-                          <FileText className="text-indigo-500" />
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium truncate">National_ID_Front.jpg</p>
-                            <p className="text-xs text-slate-500">1.2 MB</p>
-                          </div>
-                          <Download size={16} className="text-slate-400 group-hover:text-slate-600" />
-                        </div>
-                        <div className="flex items-center gap-3 p-3 border rounded-lg hover:bg-slate-50 transition-colors cursor-pointer group">
-                          <FileText className="text-indigo-500" />
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium truncate">Utility_Bill.pdf</p>
-                            <p className="text-xs text-slate-500">840 KB</p>
-                          </div>
-                          <Download size={16} className="text-slate-400 group-hover:text-slate-600" />
-                        </div>
-                      </>
+                      <div className="col-span-full rounded-lg border border-dashed p-4 text-xs text-muted-foreground">
+                        No KYC documents were returned by the backend for this application.
+                      </div>
                    )}
                 </div>
               </div>

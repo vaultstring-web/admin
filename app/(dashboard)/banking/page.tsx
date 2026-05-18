@@ -5,6 +5,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { SummaryHeader } from '@/components/banking/Header';
 import { IntegrationsSection } from '@/components/banking/IntegrationSection';
 import { SettlementActivity } from '@/components/banking/SettlementActivity';
+import { SettlementProofDrawer } from '@/components/banking/SettlementProofDrawer';
 import { FailedTransactions } from '@/components/banking/FailedTransactions';
 import { ReconciliationOverview } from '@/components/banking/ReconciliationOverview';
 import type { FailedTransaction as FailedTx, BankIntegration, SettlementBatch } from '@/components/banking/types';
@@ -13,6 +14,7 @@ import {
   getBankAccounts,
   getPaymentGateways,
   getSettlements,
+  getSettlementById,
   retrySettlement,
   reconcileSettlement,
   getTransactions,
@@ -41,6 +43,17 @@ export default function BankingPage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [proofDrawerOpen, setProofDrawerOpen] = useState(false);
+  const [proofLoading, setProofLoading] = useState(false);
+  const [proofError, setProofError] = useState<string | null>(null);
+  const [proofData, setProofData] = useState<{
+    settlementId: string;
+    batchReference?: string;
+    batchCommitment?: string;
+    finalityCheckpoint?: string;
+    securityLogLastHash?: string;
+    events: Array<{ time: string; action: string; actor: string; detail?: string; hash: string }>;
+  } | null>(null);
 
   const fetchFailedTransactions = useCallback(async () => {
     try {
@@ -91,9 +104,18 @@ export default function BankingPage() {
           corridor: s.currency === 'MWK' ? Corridor.MALAWI : s.currency === 'ZMW' ? Corridor.ZAMBIA : Corridor.CHINA,
           volume: typeof s.amount === 'number' ? s.amount : parseFloat(String(s.amount || 0)),
           currency: s.currency,
-          status: s.status === 'completed' ? 'Completed' : s.status === 'pending' ? 'Pending' : 'Failed',
+          status: s.status === 'completed' || s.status === 'confirmed' || s.status === 'reconciled'
+            ? 'Completed'
+            : s.status === 'pending' || s.status === 'submitted' || s.status === 'processing'
+            ? 'Pending'
+            : 'Failed',
           transactionsCount: s.transaction_count || 0,
           processedAt: s.completed_at || s.created_at,
+          batchCommitment: String((s.metadata?.batch_commitment as string) || ''),
+          finalityCheckpoint: String((s.metadata?.finality_checkpoint as string) || ''),
+          securityEventsCount: Array.isArray(s.metadata?.security_log) ? s.metadata?.security_log.length : 0,
+          proofReady: Boolean(s.metadata?.batch_commitment) && Boolean(s.metadata?.finality_checkpoint),
+          batchReference: s.batch_reference,
         }));
         setSettlements(mapped);
         setSettlementTotal(settlementsRes.data.total || 0);
@@ -120,6 +142,46 @@ export default function BankingPage() {
       console.error("Failed to reconcile settlement", err);
     }
   }, [fetchSettlements]);
+
+  const viewProof = useCallback(async (id: string) => {
+    setProofDrawerOpen(true);
+    setProofLoading(true);
+    setProofError(null);
+    try {
+      const response = await getSettlementById(id);
+      if (!response.data) {
+        setProofError(response.error || 'Proof data unavailable');
+        setProofData(null);
+        return;
+      }
+      const metadata = (response.data.metadata || {}) as Record<string, unknown>;
+      const rawEvents = Array.isArray(metadata.security_log) ? metadata.security_log : [];
+      const events = rawEvents.map((ev) => {
+        const item = (ev || {}) as Record<string, unknown>;
+        return {
+          time: String(item.time || ''),
+          action: String(item.action || ''),
+          actor: String(item.actor || 'system'),
+          detail: item.detail ? String(item.detail) : undefined,
+          hash: String(item.hash || ''),
+        };
+      });
+      setProofData({
+        settlementId: response.data.id,
+        batchReference: response.data.batch_reference,
+        batchCommitment: metadata.batch_commitment ? String(metadata.batch_commitment) : undefined,
+        finalityCheckpoint: metadata.finality_checkpoint ? String(metadata.finality_checkpoint) : undefined,
+        securityLogLastHash: metadata.security_log_last_hash ? String(metadata.security_log_last_hash) : undefined,
+        events,
+      });
+    } catch (err) {
+      console.error('Failed to fetch settlement proof', err);
+      setProofError('Failed to fetch settlement proof data');
+      setProofData(null);
+    } finally {
+      setProofLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     fetchFailedTransactions();
@@ -279,6 +341,7 @@ export default function BankingPage() {
             rates={forexRates}
             onRetryBatch={retryBatch}
             onReconcileBatch={reconcileBatch}
+            onViewProof={viewProof}
           />
         </div>
         
@@ -293,6 +356,13 @@ export default function BankingPage() {
           />
         </div>
       </div>
+      <SettlementProofDrawer
+        open={proofDrawerOpen}
+        onOpenChange={setProofDrawerOpen}
+        loading={proofLoading}
+        error={proofError}
+        data={proofData}
+      />
     </div>
   );
 }

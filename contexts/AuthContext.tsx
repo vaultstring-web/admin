@@ -3,12 +3,13 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { API_BASE } from '@/lib/constants';
-import { User, getUser, setAuth, validateSession, logout as logoutUtil, isAdmin } from '@/lib/auth';
+import { User, getUser, setAuth, validateSession, logout as logoutUtil, getAccessToken, hasPermission } from '@/lib/auth';
 
 interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  can: (permission: string) => boolean;
   login: (user: User) => void;
   logout: () => Promise<void>;
   refreshSession: () => Promise<void>;
@@ -35,31 +36,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshSession = useCallback(async () => {
     const currentUser = getUser();
-    
     if (!currentUser) {
       setUser(null);
       setIsLoading(false);
       return;
     }
 
-    // Set user immediately from storage (optimistic)
-    setUser(currentUser);
-    setIsLoading(false);
-
-    // Validate in background
     try {
       const { valid, user: validatedUser } = await validateSession();
       if (valid && validatedUser) {
-        // Update with validated user if available
         setUser(validatedUser);
-      } else if (!valid) {
-        // Session invalid/expired - force logout
+      } else {
         setUser(null);
         router.push('/login');
       }
     } catch (error) {
-      console.error('Session refresh error (non-critical):', error);
-      // Don't clear session on validation errors - keep it active
+      console.error('Session refresh error:', error);
+      setUser(null);
+      router.push('/login');
+    } finally {
+      setIsLoading(false);
     }
   }, [router]);
 
@@ -69,18 +65,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const currentUser = getUser();
 
       if (currentUser) {
-        // Set immediately from storage - don't wait for validation
-        setUser(currentUser);
-        setIsLoading(false);
-        
-        // Validate in background (non-blocking, doesn't affect session)
         refreshSession().catch(err => {
-          console.error('Background session validation failed:', err);
-          // Keep session active even if validation fails
+          console.error('Session initialization failed:', err);
+          setUser(null);
+          setIsLoading(false);
+          if (pathname && !pathname.startsWith('/login')) {
+            router.push('/login');
+          }
         });
       } else {
         setIsLoading(false);
-        // Only redirect if not already on login page
         if (pathname && !pathname.startsWith('/login')) {
           router.push('/login');
         }
@@ -96,10 +90,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!currentUser) return;
 
     const interval = setInterval(() => {
-      // Background validation - doesn't affect active session
       refreshSession().catch(err => {
         console.error('Auto-refresh validation failed:', err);
-        // Keep session active
+        setUser(null);
       });
     }, 15 * 60 * 1000); // 15 minutes
 
@@ -121,7 +114,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      if (!isAdmin()) {
+      if (String(activeUser.user_type || '').toLowerCase() !== 'admin') {
         router.push('/login');
         return;
       }
@@ -130,7 +123,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshUser = useCallback(async () => {
     try {
+      const headers: Record<string, string> = {};
+      const token = getAccessToken();
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
       const response = await fetch(`${API_BASE}/auth/me`, {
+        headers,
         credentials: 'include',
       });
       if (response.ok) {
@@ -146,8 +144,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const value: AuthContextType = {
     user,
-    isAuthenticated: !!user && isAdmin(),
+    isAuthenticated: !!user && String(user.user_type || '').toLowerCase() === 'admin',
     isLoading,
+    can: (permission: string) => hasPermission(permission),
     login,
     logout,
     refreshSession,

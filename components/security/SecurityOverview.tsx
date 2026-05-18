@@ -5,11 +5,15 @@ import { Activity, ShieldAlert, ShieldCheck, Lock } from "lucide-react"
 import { SystemHealthMetric } from "./types"
 
 interface SecurityOverviewProps {
-  metrics: SystemHealthMetric[]
+  // Defensive: some backend payloads may not match expected shape.
+  // We keep the prop loosely typed to prevent render-time crashes.
+  metrics: SystemHealthMetric[] | unknown
 }
 
 export function SecurityOverview({ metrics }: SecurityOverviewProps) {
-  if (!metrics || metrics.length === 0) {
+  const safeMetrics = (Array.isArray(metrics) ? metrics : []) as SystemHealthMetric[];
+
+  if (!safeMetrics || safeMetrics.length === 0) {
     return (
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         {['API Latency', 'Active Threats', 'Failed Logins (1h)', 'System Status'].map((label) => (
@@ -47,10 +51,10 @@ export function SecurityOverview({ metrics }: SecurityOverviewProps) {
 
   return (
     <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-      {metrics.map((metric) => {
+      {safeMetrics.map((metric, idx) => {
         const Icon = getIcon(metric.metric)
         return (
-          <Card key={metric.metric}>
+          <Card key={`${metric.metric || 'metric'}-${idx}`}>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">
                 {metric.metric}
@@ -61,7 +65,7 @@ export function SecurityOverview({ metrics }: SecurityOverviewProps) {
               <div className="text-2xl font-bold">{metric.value}</div>
               {metric.change && (
                 <p className="text-xs text-muted-foreground">
-                  {metric.change} from last hour
+                  {metric.change}
                 </p>
               )}
             </CardContent>

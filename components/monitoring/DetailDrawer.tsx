@@ -20,7 +20,9 @@ export function DetailDrawer({
   children,
   widthClassName,
 }: DetailDrawerProps) {
-  const width = widthClassName ?? 'w-full sm:w-[760px]';
+  // Always include a sane base width. `widthClassName` is additive so callers
+  // can't accidentally remove `w-full` and render a tiny sliver.
+  const width = `w-full sm:w-[760px] ${widthClassName ?? ''}`.trim();
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className={width}>

@@ -68,9 +68,9 @@ export const WalletTable: React.FC<WalletTableProps> = ({
                   </TableCell>
                 </TableRow>
               ) : (
-                wallets.map((wallet) => (
+                wallets.map((wallet, idx) => (
                   <TableRow 
-                    key={wallet.id}
+                    key={wallet.id || wallet.wallet_id || `wallet-${idx}`}
                     onClick={() => onWalletClick && onWalletClick(wallet)}
                     className="group border-slate-100 dark:border-slate-800 hover:bg-emerald-50/30 dark:hover:bg-emerald-900/10 transition-colors cursor-pointer"
                   >

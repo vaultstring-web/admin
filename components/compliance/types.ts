@@ -83,6 +83,8 @@ export interface AuditLog {
   userAgent?: string;
   changes?: Record<string, { old: JsonValue; new: JsonValue }>;
   metadata?: JsonObject;
+  traceHash?: string;
+  tracePrevHash?: string;
 }
 
 export enum ReportType {

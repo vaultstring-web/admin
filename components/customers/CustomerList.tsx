@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 import { Customer, KYCStatus, AccountStatus } from './types';
-import { Search, Filter, ChevronDown, ChevronUp, User as UserIcon, ArrowUpDown } from 'lucide-react';
+import { Search, Filter, ChevronDown, ChevronUp, User as UserIcon, ArrowUpDown, XCircle } from 'lucide-react';
 import { Badge } from './Badge';
 import { Button } from './Button';
 import {
@@ -14,6 +14,7 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from "@/components/ui/pagination"
+import type { User } from '@/lib/api';
 
 const SortIcon = ({ field, sortField, sortDir }: { field: string; sortField: string; sortDir: 'asc' | 'desc' }) => {
   if (sortField !== field) return <ArrowUpDown className="w-3 h-3 ml-1 opacity-20" />;
@@ -23,6 +24,7 @@ const SortIcon = ({ field, sortField, sortDir }: { field: string; sortField: str
 interface CustomerListProps {
   customers: Customer[];
   onSelectCustomer: (id: string) => void;
+  onAddCustomer?: (data: Partial<User> & { password?: string }) => Promise<void>;
   loading?: boolean;
   page?: number;
   total?: number;
@@ -33,12 +35,47 @@ interface CustomerListProps {
 export const CustomerList = ({ 
   customers, 
   onSelectCustomer, 
+  onAddCustomer,
   loading = false,
   page = 1,
   total = 0,
   limit = 50,
   onPageChange
 }: CustomerListProps) => {
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [formData, setFormData] = useState({
+    first_name: '',
+    last_name: '',
+    email: '',
+    phone: '',
+    password: '',
+    user_type: 'individual',
+    country_code: 'MW',
+  });
+  const [adding, setAdding] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onAddCustomer) return;
+    setAdding(true);
+    try {
+      await onAddCustomer(formData);
+      setIsAddModalOpen(false);
+      setFormData({
+        first_name: '',
+        last_name: '',
+        email: '',
+        phone: '',
+        password: '',
+        user_type: 'individual',
+        country_code: 'MW',
+      });
+    } catch (err) {
+      console.error('Failed to add customer:', err);
+    } finally {
+      setAdding(false);
+    }
+  };
   const [searchTerm, setSearchTerm] = useState('');
   const [kycFilter, setKycFilter] = useState<KYCStatus | 'ALL'>('ALL');
   const [accountFilter, setAccountFilter] = useState<AccountStatus | 'ALL'>('ALL');
@@ -104,9 +141,109 @@ export const CustomerList = ({
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" leftIcon={<Filter className="w-4 h-4"/>}>Export List</Button>
-          <Button variant="primary" leftIcon={<UserIcon className="w-4 h-4"/>}>Add Customer</Button>
+          <Button variant="primary" leftIcon={<UserIcon className="w-4 h-4"/>} onClick={() => setIsAddModalOpen(true)}>Add Customer</Button>
         </div>
       </div>
+
+      {/* Add Customer Modal */}
+      {isAddModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div className="bg-white dark:bg-neutral-dark-surface rounded-xl shadow-2xl border border-neutral-light-border dark:border-neutral-dark-border w-full max-w-lg overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="px-6 py-4 border-b border-neutral-light-border dark:border-neutral-dark-border flex items-center justify-between bg-neutral-light-bg dark:bg-neutral-dark-bg">
+              <h2 className="text-lg font-bold text-neutral-light-heading dark:text-neutral-dark-heading">Add New Customer</h2>
+              <button 
+                onClick={() => setIsAddModalOpen(false)}
+                className="text-neutral-light-text dark:text-neutral-dark-text hover:text-red-500 transition-colors"
+                aria-label="Close modal"
+              >
+                <XCircle className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSubmit} className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-neutral-light-text dark:text-neutral-dark-text uppercase tracking-wider">First Name</label>
+                  <input 
+                    required
+                    className="w-full px-3 py-2 border rounded-md bg-white dark:bg-neutral-dark-bg text-neutral-light-heading dark:text-neutral-dark-heading focus:ring-2 focus:ring-brand-green outline-none"
+                    value={formData.first_name}
+                    onChange={e => setFormData({...formData, first_name: e.target.value})}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-neutral-light-text dark:text-neutral-dark-text uppercase tracking-wider">Last Name</label>
+                  <input 
+                    required
+                    className="w-full px-3 py-2 border rounded-md bg-white dark:bg-neutral-dark-bg text-neutral-light-heading dark:text-neutral-dark-heading focus:ring-2 focus:ring-brand-green outline-none"
+                    value={formData.last_name}
+                    onChange={e => setFormData({...formData, last_name: e.target.value})}
+                  />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-neutral-light-text dark:text-neutral-dark-text uppercase tracking-wider">Email Address</label>
+                <input 
+                  type="email"
+                  required
+                  className="w-full px-3 py-2 border rounded-md bg-white dark:bg-neutral-dark-bg text-neutral-light-heading dark:text-neutral-dark-heading focus:ring-2 focus:ring-brand-green outline-none"
+                  value={formData.email}
+                  onChange={e => setFormData({...formData, email: e.target.value})}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-neutral-light-text dark:text-neutral-dark-text uppercase tracking-wider">Phone</label>
+                  <input 
+                    className="w-full px-3 py-2 border rounded-md bg-white dark:bg-neutral-dark-bg text-neutral-light-heading dark:text-neutral-dark-heading focus:ring-2 focus:ring-brand-green outline-none"
+                    value={formData.phone}
+                    onChange={e => setFormData({...formData, phone: e.target.value})}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-neutral-light-text dark:text-neutral-dark-text uppercase tracking-wider">Country Code</label>
+                  <input 
+                    className="w-full px-3 py-2 border rounded-md bg-white dark:bg-neutral-dark-bg text-neutral-light-heading dark:text-neutral-dark-heading focus:ring-2 focus:ring-brand-green outline-none"
+                    value={formData.country_code}
+                    onChange={e => setFormData({...formData, country_code: e.target.value.toUpperCase()})}
+                    maxLength={2}
+                    placeholder="MW"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-neutral-light-text dark:text-neutral-dark-text uppercase tracking-wider">Password</label>
+                <input 
+                  type="password"
+                  required
+                  minLength={8}
+                  className="w-full px-3 py-2 border rounded-md bg-white dark:bg-neutral-dark-bg text-neutral-light-heading dark:text-neutral-dark-heading focus:ring-2 focus:ring-brand-green outline-none"
+                  value={formData.password}
+                  onChange={e => setFormData({...formData, password: e.target.value})}
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-neutral-light-text dark:text-neutral-dark-text uppercase tracking-wider">User Type</label>
+                <select 
+                  className="w-full px-3 py-2 border rounded-md bg-white dark:bg-neutral-dark-bg text-neutral-light-heading dark:text-neutral-dark-heading focus:ring-2 focus:ring-brand-green outline-none"
+                  value={formData.user_type}
+                  onChange={e => setFormData({...formData, user_type: e.target.value})}
+                >
+                  <option value="individual">Individual</option>
+                  <option value="merchant">Merchant</option>
+                  <option value="agent">Agent</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+              <div className="flex justify-end gap-3 pt-4 border-t border-neutral-light-border dark:border-neutral-dark-border">
+                <Button variant="ghost" onClick={() => setIsAddModalOpen(false)}>Cancel</Button>
+                <Button variant="primary" type="submit" disabled={adding}>
+                  {adding ? 'Creating...' : 'Create Customer'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Filters Toolbar */}
       <div className="p-4 bg-white dark:bg-neutral-dark-surface border border-neutral-light-border dark:border-neutral-dark-border rounded-lg shadow-sm flex flex-col lg:flex-row gap-4">

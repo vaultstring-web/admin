@@ -42,6 +42,31 @@ type ServiceStatus = {
   latency_ms?: number;
 };
 
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+function readRiskAlerts(data: unknown): Array<Record<string, unknown>> {
+  if (!isRecord(data)) return [];
+  const raw = data.alerts;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((x): x is Record<string, unknown> => isRecord(x));
+}
+
+function readForexRates(data: unknown): ForexRate[] {
+  if (!isRecord(data)) return [];
+  const raw = data.rates;
+  if (!Array.isArray(raw)) return [];
+  return raw as ForexRate[];
+}
+
+function readServices(data: unknown): ServiceStatus[] {
+  if (!isRecord(data)) return [];
+  const raw = data.services;
+  if (!Array.isArray(raw)) return [];
+  return raw as ServiceStatus[];
+}
+
 export default function DashboardPage() {
   const { isAuthenticated, isLoading: sessionLoading } = useSession();
   const [data, setData] = useState<DashboardData | null>(null);
@@ -76,7 +101,7 @@ export default function DashboardPage() {
         ]);
 
         // Process Users Data
-        const usersData = usersResponse.data?.users || [];
+        const usersData = Array.isArray(usersResponse.data?.users) ? usersResponse.data!.users : [];
         const customers = usersData.filter((u) => u.user_type === "individual").length;
         const merchants = usersData.filter((u) => u.user_type === "merchant").length;
 
@@ -92,7 +117,7 @@ export default function DashboardPage() {
         };
 
         // Process Volume Data (Trends)
-        const volumes = volumeResponse.data || [];
+        const volumes = Array.isArray(volumeResponse.data) ? volumeResponse.data : [];
         // Sort by date/period if needed, assuming backend returns sorted
         // backend returns: ORDER BY DATE_TRUNC('month', created_at) ASC
         // So last item is current month, second to last is previous month
@@ -112,13 +137,13 @@ export default function DashboardPage() {
         const zmwPrev = Number(prevMonth.zmw);
 
         // Process Alerts
-        const riskAlerts = alertsResponse.data?.alerts || [];
-        const dashboardAlerts: Alert[] = riskAlerts.map(alert => ({
-          id: alert.id,
+        const riskAlerts = readRiskAlerts(alertsResponse.data);
+        const dashboardAlerts: Alert[] = riskAlerts.map((alert) => ({
+          id: String(alert.id ?? ''),
           severity: 'Warning', // Map from alert.severity if available, else default
           category: 'Transaction',
-          message: `Flagged Transaction: ${alert.reference} - ${alert.flag_reason || 'Suspicious activity'}`,
-          timestamp: alert.created_at,
+          message: `Flagged Transaction: ${String(alert.reference ?? '')} - ${String(alert.flag_reason ?? 'Suspicious activity')}`,
+          timestamp: String(alert.created_at ?? ''),
           isRead: false
         }));
         
@@ -135,17 +160,17 @@ export default function DashboardPage() {
         }
 
         // Process Forex
-        const forexData = (forexResponse.data?.rates || []) as ForexRate[];
+        const forexData = readForexRates(forexResponse.data);
         const mwkRate =
           forexData.find((r) =>
             'pair' in r && r.pair
               ? r.pair === "MWK/CNY"
               : (r.from_currency === "MWK" && r.to_currency === "CNY") ||
                 (r.from_currency === "CNY" && r.to_currency === "MWK")
-          )?.rate || 0.0085;
+          )?.rate;
 
         // Process System Status
-        const services = (statusResponse.data?.services || []) as ServiceStatus[];
+        const services = readServices(statusResponse.data);
         // Calculate averages from real service data
         const totalUptime = services.reduce((acc: number, curr) => acc + curr.uptime, 0);
         const avgUptime = services.length > 0 ? totalUptime / services.length : 100;
@@ -207,8 +232,8 @@ export default function DashboardPage() {
           },
           forex: {
             pair: "MWK/CNY",
-            rate: mwkRate,
-            status: "Live",
+            rate: typeof mwkRate === "number" ? mwkRate : 0,
+            status: typeof mwkRate === "number" ? "Live" : "Unavailable",
             lastUpdated: new Date().toISOString(),
             trend: "neutral",
           },

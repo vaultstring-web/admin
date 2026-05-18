@@ -9,7 +9,7 @@ import { FlagTransactionDialog } from '@/components/transactions/FlagTransaction
 import { ReverseTransactionDialog } from '@/components/transactions/ReverseTransactionDialog';
 import { TransactionStats } from '@/components/transactions/TransactionStats';
 import { type Transaction } from '@/components/transactions/types';
-import { createCase, getTransactions, flagTransaction, reverseTransaction, type Transaction as ApiTransaction } from '@/lib/api';
+import { assertApiOk, createCase, getTransactions, flagTransaction, reverseTransaction, type CasePriority, type Transaction as ApiTransaction } from '@/lib/api';
 import { linkOrCreateCaseAndAppendNote } from '@/lib/caseLinking';
 import { useSession } from '@/hooks/useSession';
 import { toast } from "sonner";
@@ -23,13 +23,13 @@ import {
 } from "@/components/ui/pagination"
 import { MonitoringLayout } from '@/components/monitoring/MonitoringLayout';
 import { DetailDrawer } from '@/components/monitoring/DetailDrawer';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { downloadCsv } from '@/lib/csv';
+import { TransactionDetail } from '@/components/transactions/TransactionDetail';
 
 type MoneyField = number | string | { amount?: number | string; currency?: string };
 
@@ -58,6 +58,7 @@ export default function TransactionMonitoringPage() {
   });
   const [flaggedOnly, setFlaggedOnly] = useState(false);
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [flagOpen, setFlagOpen] = useState(false);
   const [flagReason, setFlagReason] = useState('');
   const [reverseOpen, setReverseOpen] = useState(false);
@@ -78,8 +79,9 @@ export default function TransactionMonitoringPage() {
 
   useEffect(() => setMounted(true), []);
 
-  const mapStatus = (status: string): 'Completed' | 'Pending' | 'Failed' => {
+  const mapStatus = (status: string): 'Completed' | 'Pending' | 'Failed' | 'Reversed' => {
     const s = (status || '').toLowerCase();
+    if (s.includes('reversed') || s.includes('refund')) return 'Reversed';
     if (s.includes('completed') || s.includes('settled')) return 'Completed';
     if (s.includes('failed') || s.includes('error')) return 'Failed';
     return 'Pending';
@@ -240,8 +242,7 @@ export default function TransactionMonitoringPage() {
 
   const handleSelectTransaction = (transaction: Transaction) => {
     setSelectedTx(transaction);
-    // In a real app, you might navigate to a detail page or open a detail modal
-    console.log('Selected transaction:', transaction);
+    setDrawerOpen(true);
   };
 
   const handleFlagTransaction = (transaction: Transaction) => {
@@ -252,7 +253,8 @@ export default function TransactionMonitoringPage() {
   const handleFlagConfirm = async () => {
     if (selectedTx && flagReason.trim()) {
       try {
-        await flagTransaction(selectedTx.id, flagReason);
+        const res = await flagTransaction(selectedTx.id, flagReason);
+        assertApiOk(res, 'Failed to flag transaction');
         // Update the local state to reflect the flagged status
         setTransactions(prev => prev.map(t => 
           t.id === selectedTx.id ? { ...t, flagged: true } : t
@@ -297,11 +299,9 @@ export default function TransactionMonitoringPage() {
         entity_id: selectedTx.id,
         note: caseNote.trim() || undefined,
       });
-      if (res.data?.id) {
+      if (assertApiOk(res, 'Failed to create case').id) {
         toast.success('Case created.');
         setCaseOpen(false);
-      } else {
-        toast.error('Failed to create case');
       }
     } catch (err) {
       console.error('Failed to create case:', err);
@@ -315,7 +315,8 @@ export default function TransactionMonitoringPage() {
     if (!selectedTx || !reverseReason.trim()) return;
     setReversing(true);
     try {
-      await reverseTransaction(selectedTx.id, reverseReason);
+      const res = await reverseTransaction(selectedTx.id, reverseReason);
+      assertApiOk(res, 'Failed to reverse transaction');
       await linkOrCreateCaseAndAppendNote({
         entityType: 'transaction',
         entityId: selectedTx.id,
@@ -324,14 +325,14 @@ export default function TransactionMonitoringPage() {
         priority: 'high',
       });
       setTransactions((prev) =>
-        prev.map((t) => (t.id === selectedTx.id ? { ...t, status: 'reversed' } : t))
+        prev.map((t) => (t.id === selectedTx.id ? { ...t, status: 'Reversed' } : t))
       );
-      setSelectedTx((prev) => (prev ? { ...prev, status: 'reversed' } : prev));
+      setSelectedTx((prev) => (prev ? { ...prev, status: 'Reversed' } : prev));
       toast.success('Transaction reversed.');
       setReverseOpen(false);
     } catch (err) {
       console.error('Failed to reverse transaction:', err);
-      toast.error('Failed to reverse transaction');
+      toast.error(err instanceof Error ? err.message : 'Failed to reverse transaction');
     } finally {
       setReversing(false);
     }
@@ -505,77 +506,46 @@ export default function TransactionMonitoringPage() {
               </PaginationItem>
             </PaginationContent>
           </Pagination>
-          <div className="text-center text-sm text-muted-foreground mt-2">
-            Showing {Math.min(total, (page - 1) * limit + 1)} to {Math.min(total, page * limit)} of {total}{' '}
-            results
-          </div>
         </div>
       </MonitoringLayout>
 
       <DetailDrawer
-        open={!!selectedTx}
+        open={drawerOpen}
         onOpenChange={(open) => {
+          setDrawerOpen(open);
           if (!open) setSelectedTx(null);
         }}
-        title={selectedTx?.reference ? `Transaction ${selectedTx.reference}` : 'Transaction detail'}
-        description="Compliance detail view with quick actions."
-        widthClassName="sm:max-w-2xl"
+        title="Transaction Details"
+        description="Detailed review of funds flow, participants, and risk scoring."
+        widthClassName="w-full sm:w-[700px]"
       >
         {selectedTx ? (
-          <div className="space-y-3">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-xs">Summary</CardTitle>
-              </CardHeader>
-              <CardContent className="text-sm">
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Status</span>
-                  <span className="font-mono">{selectedTx.status}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Amount</span>
-                  <span className="font-mono">{selectedTx.amount}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Currency</span>
-                  <span className="font-mono">{selectedTx.currency}</span>
-                </div>
-                <div className="pt-3 flex flex-wrap gap-2">
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    disabled={String(selectedTx.status).toLowerCase() === 'reversed'}
-                    onClick={handleOpenReverse}
-                  >
-                    Reverse transaction
-                  </Button>
-                  <Button variant="outline" size="sm" onClick={handleOpenCreateCase}>
-                    Create case
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-xs">Raw payload</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <pre className="text-xs whitespace-pre-wrap wrap-break-word">{JSON.stringify(selectedTx, null, 2)}</pre>
-              </CardContent>
-            </Card>
+          <TransactionDetail
+            transaction={selectedTx}
+            onFlag={() => {
+              setFlagOpen(true);
+            }}
+            onReverse={handleOpenReverse}
+            onInvestigate={handleOpenCreateCase}
+            formatAmount={formatAmount}
+          />
+        ) : (
+          <div className="py-20 text-center text-slate-400">
+            Select a transaction to view details.
           </div>
-        ) : null}
+        )}
       </DetailDrawer>
 
+      {/* Flag Dialog */}
       <FlagTransactionDialog
         open={flagOpen}
         onOpenChange={setFlagOpen}
-        transaction={selectedTx}
+        onConfirm={handleFlagConfirm}
         reason={flagReason}
         onReasonChange={setFlagReason}
-        onFlag={handleFlagConfirm}
       />
 
+      {/* Reversal Dialog */}
       <ReverseTransactionDialog
         open={reverseOpen}
         onOpenChange={setReverseOpen}
@@ -586,53 +556,57 @@ export default function TransactionMonitoringPage() {
         isReversing={reversing}
       />
 
+      {/* Case Creation Dialog */}
       <Dialog open={caseOpen} onOpenChange={setCaseOpen}>
-        <DialogContent className="sm:max-w-xl">
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle>Create case</DialogTitle>
+            <DialogTitle>Open Investigation Case</DialogTitle>
             <DialogDescription>
-              Create an investigation case linked to this transaction for bank-style support workflows.
+              Create a compliance case to investigate this transaction.
             </DialogDescription>
           </DialogHeader>
-
-          <div className="space-y-3">
+          <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label htmlFor="caseTitle">Title</Label>
               <Input
                 id="caseTitle"
                 value={caseTitle}
                 onChange={(e) => setCaseTitle(e.target.value)}
-                placeholder="Case title"
+                placeholder="Case title..."
               />
             </div>
-
             <div className="space-y-2">
               <Label htmlFor="casePriority">Priority</Label>
-              <Input
+              <select
                 id="casePriority"
+                className="w-full h-10 px-3 py-2 text-sm border rounded-md bg-transparent focus:ring-1 focus:ring-ring outline-none"
                 value={casePriority}
-                onChange={(e) => setCasePriority(e.target.value as typeof casePriority)}
-                placeholder="low / medium / high / critical"
-              />
+                onChange={(e) => setCasePriority(e.target.value as CasePriority)}
+              >
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="critical">Critical</option>
+              </select>
             </div>
-
             <div className="space-y-2">
-              <Label htmlFor="caseNote">Initial note (optional)</Label>
+              <Label htmlFor="caseNote">Initial Note</Label>
               <Textarea
                 id="caseNote"
                 value={caseNote}
                 onChange={(e) => setCaseNote(e.target.value)}
-                placeholder="e.g., Customer claims wrong recipient; requested reversal; verify receiver balance + settlement status."
+                placeholder="Add details for the investigator..."
               />
             </div>
           </div>
-
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCaseOpen(false)}>
-              Cancel
-            </Button>
-            <Button onClick={handleCreateCaseConfirm} disabled={creatingCase || !caseTitle.trim()}>
-              Create case
+            <Button variant="ghost" onClick={() => setCaseOpen(false)}>Cancel</Button>
+            <Button 
+              variant="default" 
+              onClick={handleCreateCaseConfirm}
+              disabled={creatingCase}
+            >
+              {creatingCase ? 'Creating...' : 'Create Case'}
             </Button>
           </DialogFooter>
         </DialogContent>

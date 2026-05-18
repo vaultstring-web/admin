@@ -3,9 +3,8 @@
 import dynamic from 'next/dynamic';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
 import { 
-  ArrowUpRight, ShieldCheck, Zap,
+  ShieldCheck, Zap,
   FileBarChart, DatabaseZap
 } from 'lucide-react';
 import type { SystemMetrics, EarningsReport, TransactionVolume } from '@/lib/api';
@@ -135,19 +134,9 @@ export const AnalyticsDashboard = ({ metrics, earnings, volumeData }: AnalyticsD
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="mt-4">
-                  <div className="space-y-3">
-                    <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
-                      <div className="h-full bg-primary w-[88%] rounded-full" />
-                    </div>
-                    <div className="flex items-center justify-between text-[10px] font-bold uppercase text-muted-foreground">
-                      <span>Threat Index: Low</span>
-                      <span className="text-primary">88/100</span>
-                    </div>
-                    <Button variant="secondary" className="w-full mt-4 rounded-xl text-xs font-bold gap-2">
-                      Deep Audit Report
-                      <ArrowUpRight className="h-3 w-3" />
-                    </Button>
-                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Live risk telemetry is available in Compliance and Security dashboards.
+                  </p>
                 </CardContent>
               </Card>
             </div>

@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Building2, TrendingUp, DollarSign, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { getUserById, getUsers, updateUserStatus, updateKYCStatus } from "@/lib/api";
+import { getSystemStats, getUserById, getUsers, updateUserStatus, updateKYCStatus } from "@/lib/api";
 
 type MerchantUser = {
   id: string;
@@ -46,6 +46,7 @@ export default function MerchantsPage() {
     primaryCurrency: string;
   }>>([]);
   const [loading, setLoading] = useState(false);
+  const [systemVolume, setSystemVolume] = useState<number | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<{
     id: string;
     businessName: string;
@@ -94,8 +95,12 @@ export default function MerchantsPage() {
       try {
         const offset = (page - 1) * limit;
         const data = await getUsers(limit, offset, { userType: "merchant" });
+        const stats = await getSystemStats();
         const users = Array.isArray(data.data?.users) ? (data.data?.users as MerchantUser[]) : [];
         setTotal(data.data?.total || 0);
+        setSystemVolume(
+          typeof stats.data?.total_volume === "number" ? stats.data.total_volume : Number(stats.data?.total_volume || 0)
+        );
         const mapped = users.map((u) => ({
           id: u.id,
           businessName: u.business_name || `${u.first_name || ""} ${u.last_name || ""}`.trim() || "Merchant",
@@ -126,9 +131,9 @@ export default function MerchantsPage() {
     const pendingVerification = simpleMerchants.filter(m => m.verificationStatus === "pending").length;
     const suspendedAccounts = simpleMerchants.filter(m => m.accountStatus === "suspended").length;
     // Real transaction volume will be fetched from backend statistics
-    const totalVolume = 0; // Will be populated from backend stats
+    const totalVolume = systemVolume ?? 0;
     return { totalMerchants, pendingVerification, totalVolume, suspendedAccounts };
-  }, [simpleMerchants, total]);
+  }, [simpleMerchants, total, systemVolume]);
 
   // Handle back from detail view
   const handleBackToList = () => {
@@ -196,13 +201,21 @@ export default function MerchantsPage() {
   const handleUpdateStatus = async (id: string, action: string, reason?: string) => {
     try {
       if (action === "approve") {
-        await updateKYCStatus(id, "verified", reason);
+        const res = await updateKYCStatus(id, "verified", reason);
+        if (res.error) throw new Error(res.error);
+        toast.success(res.data?.message || "Merchant KYC approved");
       } else if (action === "reject") {
-        await updateKYCStatus(id, "rejected", reason);
+        const res = await updateKYCStatus(id, "rejected", reason);
+        if (res.error) throw new Error(res.error);
+        toast.success(res.data?.message || "Merchant KYC rejected");
       } else if (action === "suspend") {
-        await updateUserStatus(id, false, reason);
+        const res = await updateUserStatus(id, false, reason);
+        if (res.error) throw new Error(res.error);
+        toast.success(res.data?.message || "Merchant account suspended");
       } else if (action === "unsuspend") {
-        await updateUserStatus(id, true, reason);
+        const res = await updateUserStatus(id, true, reason);
+        if (res.error) throw new Error(res.error);
+        toast.success(res.data?.message || "Merchant account reactivated");
       }
       
       // Trigger list refresh
@@ -214,7 +227,7 @@ export default function MerchantsPage() {
       }
     } catch (error) {
       console.error("Failed to update status:", error);
-      toast.error("Failed to update status");
+      toast.error(error instanceof Error ? error.message : "Failed to update status");
     }
   };
 
@@ -236,9 +249,7 @@ export default function MerchantsPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{stats.totalMerchants}</div>
-            <p className="text-xs text-muted-foreground">
-              +2 from last month
-            </p>
+            <p className="text-xs text-muted-foreground">Live backend count</p>
           </CardContent>
         </Card>
         <Card>
@@ -249,7 +260,7 @@ export default function MerchantsPage() {
           <CardContent>
             <div className="text-2xl font-bold">{stats.pendingVerification}</div>
             <p className="text-xs text-muted-foreground">
-              {Math.round((stats.pendingVerification / stats.totalMerchants) * 100)}% of total
+              {stats.totalMerchants > 0 ? `${Math.round((stats.pendingVerification / stats.totalMerchants) * 100)}% of merchants` : "No merchant records"}
             </p>
           </CardContent>
         </Card>
@@ -259,12 +270,8 @@ export default function MerchantsPage() {
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">
-              ${(stats.totalVolume / 1000000).toFixed(1)}M
-            </div>
-            <p className="text-xs text-muted-foreground">
-              +12.5% from last month
-            </p>
+            <div className="text-2xl font-bold">{stats.totalVolume.toLocaleString()}</div>
+            <p className="text-xs text-muted-foreground">System transaction volume (live)</p>
           </CardContent>
         </Card>
         <Card>
@@ -274,9 +281,7 @@ export default function MerchantsPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{stats.suspendedAccounts}</div>
-            <p className="text-xs text-muted-foreground">
-              -1 from last week
-            </p>
+            <p className="text-xs text-muted-foreground">Live backend status count</p>
           </CardContent>
         </Card>
       </div>

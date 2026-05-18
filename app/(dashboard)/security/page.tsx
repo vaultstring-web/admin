@@ -14,11 +14,38 @@ import { SecurityService } from "@/services/security"
 import { SecurityEvent, BlocklistEntry, SystemHealthMetric, RiskConfig, RiskStatus, RiskUsageMetrics } from "@/components/security/types"
 import { MonitoringLayout } from "@/components/monitoring/MonitoringLayout"
 import { createCase } from "@/lib/api"
+import { assertApiOk } from "@/lib/api"
 import { linkOrCreateCaseAndAppendNote } from "@/lib/caseLinking"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
+import { toast } from "sonner"
+import { useAuth } from "@/contexts/AuthContext"
+
+const DEFAULT_RISK_CONFIG: RiskConfig = {
+  enable_circuit_breaker: false,
+  max_daily_limit: 0,
+  high_value_threshold: 0,
+  max_velocity_per_hour: 0,
+  max_velocity_per_day: 0,
+  suspicious_location_alert: "",
+  global_system_pause: false,
+  admin_approval_threshold: 0,
+  restricted_countries: [],
+  enable_dispute_resolution: false,
+}
+
+function normalizeRiskConfig(input: RiskConfig | null | undefined): RiskConfig {
+  if (!input) return { ...DEFAULT_RISK_CONFIG }
+  return {
+    ...DEFAULT_RISK_CONFIG,
+    ...input,
+    restricted_countries: Array.isArray(input.restricted_countries) ? input.restricted_countries : [],
+  }
+}
 
 export default function SecurityPage() {
+  const { can } = useAuth()
+  const canWrite = can("admin.write")
   const [events, setEvents] = useState<SecurityEvent[]>([])
   const [eventsPage, setEventsPage] = useState(1)
   const [eventsTotal, setEventsTotal] = useState(0)
@@ -57,6 +84,15 @@ export default function SecurityPage() {
   const [caseEntityId, setCaseEntityId] = useState("")
   const [creatingCase, setCreatingCase] = useState(false)
 
+  const refreshBlocklist = async () => {
+    try {
+      const blocklistRes = await SecurityService.getBlocklist()
+      if (blocklistRes.data) setBlocklist(blocklistRes.data)
+    } catch (err) {
+      console.error("Failed to refresh blocklist", err)
+    }
+  }
+
   const fetchEvents = async (pageParam: number = eventsPage) => {
     try {
       const offset = (pageParam - 1) * eventsLimit
@@ -73,7 +109,12 @@ export default function SecurityPage() {
 
   const updateEventStatus = async (id: string, status: string) => {
     try {
-      await SecurityService.updateEventStatus(id, status)
+      if (!canWrite) {
+        toast.error("Insufficient permissions to update security events")
+        return
+      }
+      const res = await SecurityService.updateEventStatus(id, status)
+      assertApiOk(res, "Failed to update event status")
       const ev = events.find((e) => e.id === id)
       const entityType = ev?.user_id ? 'user' : 'ip'
       const entityId = ev?.user_id || ev?.ip_address || ''
@@ -88,18 +129,23 @@ export default function SecurityPage() {
       }
       await fetchEvents(1)
       setEventsPage(1)
-    } catch {
-      // keep UI quiet in local/dev if backend unavailable
+    } catch (err) {
+      console.error("Failed to update event status", err)
     }
   }
 
   const blockFromEvent = async (type: 'ip' | 'user', value: string, reason: string) => {
     try {
-      await SecurityService.addToBlocklist({
+      if (!canWrite) {
+        toast.error("Insufficient permissions to modify the blocklist")
+        return
+      }
+      const res = await SecurityService.addToBlocklist({
         type,
         value,
         reason,
       })
+      assertApiOk(res, "Failed to add to blocklist")
       await linkOrCreateCaseAndAppendNote({
         entityType: type,
         entityId: value,
@@ -107,10 +153,41 @@ export default function SecurityPage() {
         note: `Added ${type} "${value}" to blocklist.${reason ? `\n\nReason: ${reason}` : ''}`,
         priority: 'critical',
       })
-      const res = await SecurityService.getBlocklist()
-      if (res.data) setBlocklist(res.data)
-    } catch {
-      // keep UI quiet in local/dev if backend unavailable
+      await refreshBlocklist()
+    } catch (err) {
+      console.error("Failed to block entity", err)
+    }
+  }
+
+  const addBlockEntry = async (payload: { type: BlocklistEntry["type"]; value: string; reason: string }) => {
+    try {
+      if (!canWrite) {
+        toast.error("Insufficient permissions to add block entries")
+        return
+      }
+      const res = await SecurityService.addToBlocklist(payload)
+      assertApiOk(res, "Failed to add to blocklist")
+      await refreshBlocklist()
+      toast.success("Block entry added")
+    } catch (err) {
+      console.error("Failed to add block entry", err)
+      toast.error("Failed to add block entry")
+    }
+  }
+
+  const removeBlockEntry = async (id: string) => {
+    try {
+      if (!canWrite) {
+        toast.error("Insufficient permissions to remove block entries")
+        return
+      }
+      const res = await SecurityService.removeFromBlocklist(id)
+      assertApiOk(res, "Failed to remove from blocklist")
+      await refreshBlocklist()
+      toast.success("Block entry removed")
+    } catch (err) {
+      console.error("Failed to remove block entry", err)
+      toast.error("Failed to remove block entry")
     }
   }
 
@@ -141,8 +218,12 @@ export default function SecurityPage() {
     if (!caseTitle.trim()) return
     if (!caseEntityId.trim()) return
     try {
+      if (!canWrite) {
+        toast.error("Insufficient permissions to create cases")
+        return
+      }
       setCreatingCase(true)
-      await createCase({
+      const res = await createCase({
         title: caseTitle.trim(),
         description: `Created from Security Center`,
         priority: casePriority,
@@ -150,10 +231,11 @@ export default function SecurityPage() {
         entity_id: caseEntityId.trim(),
         note: caseNote.trim() || undefined,
       })
+      assertApiOk(res, "Failed to create case")
       setCaseOpen(false)
       // refresh cases is separate screen; here we refresh events list so operator sees status changes if any
-    } catch {
-      // keep UI quiet in local/dev if backend unavailable
+    } catch (err) {
+      console.error("Failed to create case", err)
     } finally {
       setCreatingCase(false)
     }
@@ -172,8 +254,9 @@ export default function SecurityPage() {
       if (blocklistRes.data) setBlocklist(blocklistRes.data)
       if (healthRes.data) setHealth(healthRes.data)
       if (riskConfigRes.data) {
-        setRiskConfig(riskConfigRes.data)
-        setLocalRiskConfig(riskConfigRes.data)
+        const normalized = normalizeRiskConfig(riskConfigRes.data)
+        setRiskConfig(normalized)
+        setLocalRiskConfig(normalized)
       }
       if (riskStatusRes.data) setRiskStatus(riskStatusRes.data)
       if (riskUsageRes.data) setRiskUsageMetrics(riskUsageRes.data)
@@ -191,21 +274,26 @@ export default function SecurityPage() {
   const toggleGlobalPause = async () => {
     if (!riskStatus) return
     try {
+      if (!canWrite) {
+        toast.error("Insufficient permissions to update risk settings")
+        return
+      }
       setUpdatingRisk(true)
       const res = await SecurityService.updateRiskConfig({
         global_system_pause: !riskStatus.global_system_pause
       })
-      if (res.data) {
-        setRiskStatus(res.data)
+      const status = assertApiOk(res, "Failed to update risk config")
+      if (status) {
+        setRiskStatus(status)
         if (riskConfig) {
           setRiskConfig({
             ...riskConfig,
-            global_system_pause: res.data.global_system_pause
+            global_system_pause: status.global_system_pause
           })
         }
       }
-    } catch {
-      // keep UI quiet in local/dev if backend unavailable
+    } catch (err) {
+      console.error("Failed to toggle global pause", err)
     } finally {
       setUpdatingRisk(false)
     }
@@ -231,8 +319,9 @@ export default function SecurityPage() {
         if (blocklistRes.data) setBlocklist(blocklistRes.data)
         if (healthRes.data) setHealth(healthRes.data)
         if (riskConfigRes.data) {
-          setRiskConfig(riskConfigRes.data)
-          setLocalRiskConfig(riskConfigRes.data)
+          const normalized = normalizeRiskConfig(riskConfigRes.data)
+          setRiskConfig(normalized)
+          setLocalRiskConfig(normalized)
         }
         if (riskStatusRes.data) setRiskStatus(riskStatusRes.data)
         if (riskUsageRes.data) setRiskUsageMetrics(riskUsageRes.data)
@@ -282,7 +371,7 @@ export default function SecurityPage() {
                   size="sm"
                   variant={riskStatus.global_system_pause ? "destructive" : "secondary"}
                   onClick={toggleGlobalPause}
-                  disabled={updatingRisk}
+                  disabled={updatingRisk || !canWrite}
                   className="w-full justify-start"
                 >
                   <Shield className="mr-2 h-4 w-4" />
@@ -397,7 +486,7 @@ export default function SecurityPage() {
               <span className="font-mono">{riskUsageMetrics.max_daily_limit}</span>
             </div>
             <div className="text-sm text-muted-foreground">
-              Usage: {(riskUsageMetrics.daily_usage_ratio * 100).toFixed(1)}%
+              Usage: {((riskUsageMetrics.daily_usage_ratio ?? 0) * 100).toFixed(1)}%
             </div>
             <div className="text-xs text-muted-foreground">
               Hourly velocity limit: {riskUsageMetrics.max_velocity_per_hour}, Daily velocity limit: {riskUsageMetrics.max_velocity_per_day}
@@ -533,10 +622,11 @@ export default function SecurityPage() {
             <div className="flex justify-end">
               <Button
                 size="sm"
-                disabled={updatingRisk}
+                disabled={updatingRisk || !canWrite}
                 onClick={async () => {
                   if (!localRiskConfig) return
                   try {
+                    if (!canWrite) return
                     setUpdatingRisk(true)
                     const res = await SecurityService.updateRiskConfig({
                       max_daily_limit: localRiskConfig.max_daily_limit,
@@ -547,7 +637,7 @@ export default function SecurityPage() {
                       restricted_countries: localRiskConfig.restricted_countries,
                       enable_dispute_resolution: localRiskConfig.enable_dispute_resolution
                     })
-                    if (res.data) {
+                    if (assertApiOk(res, "Failed to save risk settings")) {
                       await fetchStaticData()
                     }
                   } catch (error) {
@@ -583,9 +673,9 @@ export default function SecurityPage() {
         limit={eventsLimit}
         search={eventsSearch}
         onSearchChange={setEventsSearch}
-        onUpdateStatus={updateEventStatus}
-        onBlock={blockFromEvent}
-        onCreateCase={openCaseFromEvent}
+        onUpdateStatus={canWrite ? updateEventStatus : undefined}
+        onBlock={canWrite ? blockFromEvent : undefined}
+        onCreateCase={canWrite ? openCaseFromEvent : undefined}
         onSelectTarget={(t) => {
           if (t.user_id) setEventsUserId(t.user_id)
           if (t.ip) setEventsIP(t.ip)
@@ -606,6 +696,8 @@ export default function SecurityPage() {
             total={blocklist.length}
             limit={blocklistLimit}
             onPageChange={setBlocklistPage}
+            onAddEntry={canWrite ? addBlockEntry : undefined}
+            onRemoveEntry={canWrite ? removeBlockEntry : undefined}
           />
         </div>
       </div>

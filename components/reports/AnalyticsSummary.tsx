@@ -9,70 +9,36 @@ interface AnalyticsSummaryProps {
 }
 
 export const AnalyticsSummary = ({ metrics: systemMetrics }: AnalyticsSummaryProps = {}) => {
-  // Use real metrics if available, otherwise use defaults
-  const metrics = systemMetrics ? [
+  const metrics = [
     {
       title: 'Transaction Volume',
-      value: `${(systemMetrics.total_volume || 0).toLocaleString()}`,
-      change: '+12.5%',
-      trendingUp: true,
+      value: `${(systemMetrics?.total_volume || 0).toLocaleString()}`,
+      change: 'Live',
+      trendingUp: null,
       icon: CreditCard,
       color: 'text-emerald-500',
     },
     {
       title: 'Active Users',
-      value: `${(systemMetrics.active_users || 0).toLocaleString()}`,
-      change: '+8.3%',
-      trendingUp: true,
+      value: `${(systemMetrics?.active_users || 0).toLocaleString()}`,
+      change: 'Live',
+      trendingUp: null,
       icon: Users,
       color: 'text-blue-500',
     },
     {
       title: 'Total Transactions',
-      value: `${(systemMetrics.total_transactions || 0).toLocaleString()}`,
-      change: '+15.2%',
-      trendingUp: true,
+      value: `${(systemMetrics?.total_transactions || 0).toLocaleString()}`,
+      change: 'Live',
+      trendingUp: null,
       icon: Currency,
       color: 'text-primary',
     },
     {
       title: 'Total Users',
-      value: `${(systemMetrics.total_users || 0).toLocaleString()}`,
-      change: '+5.1%',
-      trendingUp: true,
-      icon: Building2,
-      color: 'text-violet-500',
-    }
-  ] : [
-    {
-      title: 'Transaction Volume',
-      value: '¥8.2M',
-      change: '+12.5%',
-      trendingUp: true,
-      icon: CreditCard,
-      color: 'text-emerald-500',
-    },
-    {
-      title: 'Active Users',
-      value: '4,528',
-      change: '+8.3%',
-      trendingUp: true,
-      icon: Users,
-      color: 'text-blue-500',
-    },
-    {
-      title: 'Revenue from Fees',
-      value: 'MK 12.4M',
-      change: '+15.2%',
-      trendingUp: true,
-      icon: Currency,
-      color: 'text-primary',
-    },
-    {
-      title: 'Active Merchants',
-      value: '342',
-      change: '+5.1%',
-      trendingUp: true,
+      value: `${(systemMetrics?.total_users || 0).toLocaleString()}`,
+      change: 'Live',
+      trendingUp: null,
       icon: Building2,
       color: 'text-violet-500',
     }
@@ -97,11 +63,13 @@ export const AnalyticsSummary = ({ metrics: systemMetrics }: AnalyticsSummaryPro
               </div>
               <div className={cn(
                 "flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold tracking-tight",
-                metric.trendingUp 
+                metric.trendingUp === true
                   ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" 
-                  : "bg-red-500/10 text-red-600 dark:text-red-400"
+                  : metric.trendingUp === false
+                  ? "bg-red-500/10 text-red-600 dark:text-red-400"
+                  : "bg-blue-500/10 text-blue-600 dark:text-blue-400"
               )}>
-                {metric.trendingUp ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+                {metric.trendingUp === true ? <TrendingUp className="h-3 w-3" /> : metric.trendingUp === false ? <TrendingDown className="h-3 w-3" /> : null}
                 {metric.change}
               </div>
             </div>
@@ -115,9 +83,7 @@ export const AnalyticsSummary = ({ metrics: systemMetrics }: AnalyticsSummaryPro
                   {metric.value}
                 </h3>
               </div>
-              <p className="mt-1 text-[10px] font-medium text-muted-foreground/40 italic">
-                vs. previous 30d
-              </p>
+              <p className="mt-1 text-[10px] font-medium text-muted-foreground/40 italic">Live backend metric</p>
             </div>
           </div>
           

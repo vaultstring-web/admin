@@ -36,9 +36,9 @@ export const ForexStatus = ({ data }: ForexStatusProps) => {
               Market Pair
             </h4>
             <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-gray-900 dark:text-gray-100 font-mono">MWK</span>
+              <span className="text-sm font-bold text-gray-900 dark:text-gray-100 font-mono">{forex.pair?.split('/')[0] || 'N/A'}</span>
               <ArrowRightLeft size={12} className="text-gray-300" />
-              <span className="text-sm font-bold text-gray-900 dark:text-gray-100 font-mono">CNY</span>
+              <span className="text-sm font-bold text-gray-900 dark:text-gray-100 font-mono">{forex.pair?.split('/')[1] || 'N/A'}</span>
             </div>
           </div>
         </div>
@@ -73,7 +73,7 @@ export const ForexStatus = ({ data }: ForexStatusProps) => {
                 isUp ? 'text-[#448a33]' : 'text-red-500'
               }`}>
                 {isUp ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
-                0.02%
+                {forex.trend === 'neutral' ? 'N/A' : 'Live'}
               </div>
             </div>
           </div>
@@ -98,18 +98,18 @@ export const ForexStatus = ({ data }: ForexStatusProps) => {
       <div className="grid grid-cols-2 gap-4 mb-6">
          <div className="group/range border-l-2 border-gray-100 dark:border-gray-800 pl-3 py-1">
             <p className="text-[9px] text-gray-400 uppercase font-bold mb-0.5">24h High</p>
-            <p className="text-sm font-bold font-mono text-gray-700 dark:text-gray-200">0.00418</p>
+            <p className="text-sm font-bold font-mono text-gray-700 dark:text-gray-200">N/A</p>
          </div>
          <div className="group/range border-l-2 border-gray-100 dark:border-gray-800 pl-3 py-1">
             <p className="text-[9px] text-gray-400 uppercase font-bold mb-0.5">24h Low</p>
-            <p className="text-sm font-bold font-mono text-gray-700 dark:text-gray-200">0.00395</p>
+            <p className="text-sm font-bold font-mono text-gray-700 dark:text-gray-200">N/A</p>
          </div>
       </div>
 
       {/* 4. Action: Secondary Brand Color */}
-      <button className="flex items-center justify-center gap-2 w-full py-3 px-4 bg-white dark:bg-transparent border border-[#3b5a65]/30 text-[#3b5a65] dark:text-[#7ba1ad] rounded-xl text-xs font-bold hover:bg-[#3b5a65] hover:text-white dark:hover:bg-[#3b5a65]/20 transition-all duration-200 active:scale-[0.98]">
+      <button disabled className="flex items-center justify-center gap-2 w-full py-3 px-4 bg-white dark:bg-transparent border border-[#3b5a65]/30 text-[#3b5a65] dark:text-[#7ba1ad] rounded-xl text-xs font-bold opacity-60 cursor-not-allowed">
         <RefreshCcw size={14} className="group-hover:rotate-180 transition-transform duration-500" />
-        Force Rate Refresh
+        Refresh from Forex page
       </button>
 
       {/* Decorative Brand Accent */}

@@ -7,6 +7,8 @@ export interface User {
   first_name?: string;
   last_name?: string;
   user_type?: string;
+  roles?: string[];
+  permissions?: string[];
 }
 
 export interface AuthState {
@@ -15,7 +17,21 @@ export interface AuthState {
   isLoading: boolean;
 }
 
-// Cookie-based auth: tokens are httpOnly cookies; no local token storage
+// Primary session: Bearer token from login JSON (reliable with Next.js rewrites).
+// HttpOnly cookies may still be set by the gateway when applicable.
+
+const ACCESS_TOKEN_KEY = 'vs_access_token';
+
+export function getAccessToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return sessionStorage.getItem(ACCESS_TOKEN_KEY);
+}
+
+export function setAccessToken(token: string | null): void {
+  if (typeof window === 'undefined') return;
+  if (!token) sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+  else sessionStorage.setItem(ACCESS_TOKEN_KEY, token);
+}
 
 // Get user from localStorage
 export function getUser(): User | null {
@@ -39,29 +55,27 @@ export function setAuth(user: User): void {
 export function clearAuth(): void {
   if (typeof window === 'undefined') return;
   localStorage.removeItem('vs_user');
+  sessionStorage.removeItem(ACCESS_TOKEN_KEY);
 }
 
 // Validate token with backend and handle definitive invalid sessions
 export async function validateSession(): Promise<{ valid: boolean; user?: User }> {
   try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const token = getAccessToken();
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
     const response = await fetch(`${API_BASE}/auth/me`, {
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       credentials: 'include',
     });
 
-    // Definitive 401 -> clear session
-    if (response.status === 401) {
-      // Do not clear immediately; allow local user cache as a fallback
+    // Any auth/server validation failure is treated as invalid session.
+    if (response.status === 401 || response.status === 403) {
       return { valid: false };
     }
 
     if (!response.ok) {
-      // For other errors, assume session is still valid (might be temporary network issue)
-      // Return the stored user as valid
-      const storedUser = getUser();
-      if (storedUser) {
-        return { valid: true, user: storedUser };
-      }
       return { valid: false };
     }
 
@@ -75,12 +89,6 @@ export async function validateSession(): Promise<{ valid: boolean; user?: User }
 
     return { valid: true, user };
   } catch {
-    // On network errors, assume session is still valid (don't clear auth)
-    // Return stored user as valid
-    const storedUser = getUser();
-    if (storedUser) {
-      return { valid: true, user: storedUser };
-    }
     return { valid: false };
   }
 }
@@ -92,9 +100,13 @@ export async function logout(): Promise<void> {
   
   // Call backend logout endpoint if available (non-blocking)
   try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const token = getAccessToken();
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
     await fetch(`${API_BASE}/auth/logout`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       credentials: 'include',
     }).catch(() => {});
   } catch {}
@@ -104,5 +116,65 @@ export async function logout(): Promise<void> {
 export function isAdmin(): boolean {
   const user = getUser();
   return user?.user_type?.toLowerCase() === 'admin';
+}
+
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length < 2) return null;
+    const payload = parts[1];
+    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+    const decoded = atob(padded);
+    return JSON.parse(decoded) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+export function getPermissions(): string[] {
+  const token = getAccessToken();
+  if (!token) return [];
+  const payload = decodeJwtPayload(token);
+  if (!payload) return [];
+  const raw = payload.permissions;
+  if (Array.isArray(raw)) {
+    return raw.map((p) => String(p)).filter(Boolean);
+  }
+  if (typeof raw === 'string') {
+    return raw.split(',').map((p) => p.trim()).filter(Boolean);
+  }
+  return [];
+}
+
+/**
+ * Browser-only synthetic "admin viewer" for local UI testing.
+ * Disabled in production: requires NODE_ENV=development AND explicit flag.
+ */
+export function isVsAdminDevBypassEnabled(): boolean {
+  if (process.env.NODE_ENV !== 'development') return false;
+  const flag = process.env.NEXT_PUBLIC_VS_ADMIN_DEV_BYPASS;
+  return flag === '1' || flag?.toLowerCase() === 'true';
+}
+
+function getEffectivePermissions(): string[] {
+  const fromToken = getPermissions();
+  if (!isVsAdminDevBypassEnabled()) return fromToken;
+  // Minimal viewer grant; does not unlock admin.write / destructive checks.
+  if (fromToken.includes('admin.read')) return fromToken;
+  return [...fromToken, 'admin.read'];
+}
+
+export function hasPermission(required: string): boolean {
+  const perms = getEffectivePermissions();
+  if (!required) return true;
+  return perms.some((p) => {
+    if (p === '*' || p === required) return true;
+    if (p.endsWith('.*')) {
+      const prefix = p.slice(0, -2);
+      return required.startsWith(`${prefix}.`);
+    }
+    return false;
+  });
 }
 

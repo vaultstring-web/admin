@@ -36,6 +36,11 @@ export interface SettlementBatch {
   status: 'Completed' | 'Pending' | 'Failed';
   transactionsCount?: number;
   processedAt?: string;
+  batchCommitment?: string;
+  finalityCheckpoint?: string;
+  securityEventsCount?: number;
+  proofReady?: boolean;
+  batchReference?: string;
 }
 
 export interface FailedTransaction {

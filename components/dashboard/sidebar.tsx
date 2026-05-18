@@ -53,9 +53,11 @@ export function Sidebar() {
             <Image
               src={theme === "dark" ? "/icons/vs1.svg" : "/icons/vs2.svg"}
               alt="Logo"
-              width={100}
-              height={80}
-              className="h-20 w-auto md:h-25 lg:h-25"
+              width={0}
+              height={0}
+              priority
+              sizes="100vw"
+              className="w-40 md:w-56 lg:w-72 h-auto"
             />
           </Link>
         </div>
@@ -114,8 +116,8 @@ export function Sidebar() {
                 <Box className="h-4 w-4" />
               </div>
               <div className="flex flex-col">
-                <p className="text-[11px] font-bold text-foreground">v1.0.0 Stable</p>
-                <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Dev Environment</p>
+                <p className="text-[11px] font-bold text-foreground">v1.2.0-AfricanExpansion</p>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Pan-African Hub</p>
               </div>
             </div>
             {/* Subtle background glow */}

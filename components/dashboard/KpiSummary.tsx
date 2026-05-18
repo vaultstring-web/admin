@@ -92,7 +92,7 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({ data }) => {
           trend={data.transactions.trend}
           icon={<Activity />}
           variant="secondary"
-          sublabel="Success rate: 99.4%"
+          sublabel="Live transaction count"
         />
       </Card>
       
@@ -160,7 +160,7 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({ data }) => {
           trend={data.volume.cny.trend}
           icon={<Globe />}
           variant="secondary"
-          sublabel={`Rate: 1 MWK = ${data.forex.rate} CNY`}
+          sublabel={data.forex.status === 'Live' ? `Rate: 1 MWK = ${data.forex.rate} CNY` : 'Rate unavailable'}
         />
         {/* FX Pulse Indicator */}
         <div className="absolute top-4 right-4 flex items-center gap-1.5">

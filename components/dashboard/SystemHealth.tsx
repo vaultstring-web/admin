@@ -1,5 +1,4 @@
 import React from 'react';
-import { AreaChart, Area, ResponsiveContainer, YAxis, XAxis, Tooltip, CartesianGrid } from 'recharts';
 import { ShieldCheck, Zap, AlertTriangle, Activity } from 'lucide-react';
 import { Card } from './dash-ui/Card';
 import type { DashboardData } from './types';
@@ -43,14 +42,8 @@ const HealthMetric = ({ label, value, status, icon }: HealthMetricProps) => {
 };
 
 export const SystemHealth = ({ data }: SystemHealthProps) => {
-  const chartData = Array.from({ length: 24 }, (_, i) => {
-    const latency = 120 + (i % 10) * 4;
-    const errors = i % 7 === 0 ? 60 : 0;
-    return { time: `${i}:00`, latency, errors };
-  });
-
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       {/* 1. Infrastructure Status Column */}
       <Card className="lg:col-span-1 border-t-2 border-[#448a33]">
         <div className="flex items-center gap-2 mb-6">
@@ -99,64 +92,27 @@ export const SystemHealth = ({ data }: SystemHealthProps) => {
       </Card>
 
       {/* 2. Traffic Performance Chart */}
-      <Card className="lg:col-span-2 border-t-2 border-[#3b5a65]">
+      <Card className="lg:col-span-1 border-t-2 border-[#3b5a65]">
         <div className="flex justify-between items-center mb-6">
           <h3 className="text-sm font-bold uppercase tracking-tight text-gray-700 dark:text-gray-300">Live Traffic Telemetry</h3>
-          <div className="flex gap-4">
-            <div className="flex items-center gap-1.5">
-              <div className="w-2 h-2 rounded-full bg-[#3b5a65]" />
-              <span className="text-[10px] font-bold text-gray-400 uppercase">Latency</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <div className="w-2 h-2 rounded-full bg-red-500" />
-              <span className="text-[10px] font-bold text-gray-400 uppercase">Errors</span>
-            </div>
-          </div>
+          <div className="text-[10px] font-bold text-gray-400 uppercase">Live snapshot</div>
         </div>
-
-        <div className="h-72 w-full">
-          
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={chartData}>
-              <defs>
-                <linearGradient id="colorLatency" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#3b5a65" stopOpacity={0.1}/>
-                  <stop offset="95%" stopColor="#3b5a65" stopOpacity={0}/>
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#888888" opacity={0.1} />
-              <XAxis dataKey="time" hide />
-              <YAxis hide domain={[0, 200]} />
-              <Tooltip 
-                cursor={{ stroke: '#3b5a65', strokeWidth: 1 }}
-                contentStyle={{ 
-                  backgroundColor: 'rgba(18, 18, 18, 0.9)', 
-                  border: '1px solid rgba(255,255,255,0.1)', 
-                  borderRadius: '12px',
-                  fontSize: '12px',
-                  fontWeight: 'bold',
-                  fontFamily: 'monospace'
-                }} 
-              />
-              <Area 
-                type="monotone" 
-                dataKey="latency" 
-                stroke="#3b5a65" 
-                fillOpacity={1} 
-                fill="url(#colorLatency)" 
-                strokeWidth={3}
-                animationDuration={1500}
-              />
-              <Area 
-                type="step" 
-                dataKey="errors" 
-                stroke="#ef4444" 
-                fill="transparent"
-                strokeWidth={2}
-                strokeDasharray="4 4"
-              />
-            </AreaChart>
-          </ResponsiveContainer>
+        <div className="space-y-3 text-sm">
+          <div className="flex items-center justify-between rounded-lg border p-3">
+            <span className="text-gray-500">Current processing latency</span>
+            <span className="font-mono font-bold">{Math.round(data.health.processingLatencyMs)} ms</span>
+          </div>
+          <div className="flex items-center justify-between rounded-lg border p-3">
+            <span className="text-gray-500">Average service latency</span>
+            <span className="font-mono font-bold">{Math.round(data.health.avgLatencyMs)} ms</span>
+          </div>
+          <div className="flex items-center justify-between rounded-lg border p-3">
+            <span className="text-gray-500">Error / risk ratio</span>
+            <span className="font-mono font-bold">{data.health.errorRate.toFixed(2)}%</span>
+          </div>
+          <p className="text-xs text-gray-500">
+            Historical per-minute telemetry chart is hidden until a backend timeseries endpoint is available.
+          </p>
         </div>
       </Card>
     </div>

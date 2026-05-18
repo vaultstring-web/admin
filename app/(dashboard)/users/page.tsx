@@ -7,6 +7,7 @@ import { CustomerList } from '@/components/customers/CustomerList';
 import { KYCStatus, AccountStatus, type Customer } from '@/components/customers/types';
 import { useSession } from '@/hooks/useSession';
 import {
+  assertApiOk,
   getUsers,
   getUserById,
   getUserOverview,
@@ -17,8 +18,10 @@ import {
   updateUserRole,
   updateUserProfile,
   createUser,
+  getUserDevices,
   type User,
   type AuditLog,
+  type UserDevice,
 } from '@/lib/api';
 import { linkOrCreateCaseAndAppendNote } from '@/lib/caseLinking';
 import { toast } from "sonner";
@@ -29,6 +32,22 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { downloadCsv } from '@/lib/csv';
 import { Button as CustomButton } from '@/components/customers/Button';
+import { mapAccount, mapKYC, mapUserToCustomer } from '@/lib/mappers/users';
+
+function messageFromPayload(data: unknown, fallback: string): string {
+  if (data && typeof data === 'object') {
+    const o = data as Record<string, unknown>;
+    if (typeof o.message === 'string' && o.message.trim()) return o.message;
+    if (typeof o.status === 'string' && o.status.trim()) return o.status;
+  }
+  return fallback;
+}
+
+type DeleteUserResult = {
+  status?: string;
+  deleted?: boolean;
+  message?: string;
+};
 
 export default function UsersPage() {
   const { isAuthenticated, isLoading: sessionLoading } = useSession();
@@ -77,26 +96,6 @@ export default function UsersPage() {
       return;
     }
 
-    const mapKYC = (status?: string): KYCStatus => {
-      switch ((status || '').toLowerCase()) {
-        case 'verified':
-        case 'approved':
-          return KYCStatus.APPROVED;
-        case 'rejected':
-          return KYCStatus.REJECTED;
-        case 'processing':
-        case 'pending':
-        default:
-          return KYCStatus.PENDING;
-      }
-    };
-
-    const mapAccount = (isActive?: boolean, userStatus?: string): AccountStatus => {
-      const normalized = (userStatus || '').toLowerCase();
-      if (normalized === 'deleted' || normalized === 'blocked') return AccountStatus.BLOCKED;
-      return isActive ? AccountStatus.ACTIVE : AccountStatus.BLOCKED;
-    };
-
     const fetchUsers = async () => {
       setLoading(true);
       setError(null);
@@ -104,44 +103,13 @@ export default function UsersPage() {
       try {
         const offset = (page - 1) * limit;
         const response = await getUsers(limit, offset, apiFilters);
-        
-        if (response.error) {
-          setError(response.error);
-          setCustomers([]);
-          return;
+        const data = assertApiOk(response, 'Failed to fetch users');
+        if (data.total !== undefined) {
+           setTotal(data.total);
         }
 
-        if (response.data?.total !== undefined) {
-           setTotal(response.data.total);
-        }
-
-        if (response.data?.users) {
-          const mapped: Customer[] = response.data.users.map((u: User) => ({
-            id: u.id,
-            firstName: u.first_name || '',
-            lastName: u.last_name || '',
-            email: u.email,
-            role: u.user_type || undefined,
-            phone: u.phone || '',
-            registrationDate: u.created_at,
-            kycStatus: mapKYC(u.kyc_status),
-            accountStatus: mapAccount(u.is_active, u.user_status),
-            riskScore:
-              typeof u.risk_score === 'string'
-                ? Math.min(100, Math.max(0, parseFloat(u.risk_score)))
-                : typeof u.risk_score === 'number'
-                ? Math.min(100, Math.max(0, u.risk_score))
-                : 0,
-            avatarUrl: '/placeholder-user.jpg',
-            kycDocuments: [],
-            auditLogs: [],
-            address: {
-              street: '',
-              city: '',
-              country: u.country_code || '',
-              zip: '',
-            },
-          }));
+        if (Array.isArray(data.users)) {
+          const mapped: Customer[] = data.users.map(mapUserToCustomer);
           setCustomers(mapped);
         } else {
           setCustomers([]);
@@ -193,25 +161,9 @@ export default function UsersPage() {
 
         if (detailRes.data) {
           const u = detailRes.data;
-          const mapKYC = (status?: string): KYCStatus => {
-            switch ((status || '').toLowerCase()) {
-              case 'verified':
-              case 'approved':
-                return KYCStatus.APPROVED;
-              case 'rejected':
-                return KYCStatus.REJECTED;
-              default:
-                return KYCStatus.PENDING;
-            }
-          };
-          const mapAccount = (isActive?: boolean, userStatus?: string): AccountStatus => {
-            const normalized = (userStatus || '').toLowerCase();
-            if (normalized === 'deleted' || normalized === 'blocked') return AccountStatus.BLOCKED;
-            return isActive ? AccountStatus.ACTIVE : AccountStatus.BLOCKED;
-          };
-
           // Fetch unified user timeline.
           const timelineResponse = await getUserTimeline(selectedCustomerId);
+          const devicesResponse = await getUserDevices(selectedCustomerId);
           const auditLogs: AuditLog[] = (timelineResponse.data?.items || []).map((item) => ({
             id: item.id,
             action: item.action,
@@ -219,6 +171,7 @@ export default function UsersPage() {
             created_at: item.timestamp,
             error_message: item.description,
           }));
+          const devices: UserDevice[] = devicesResponse.data?.devices || [];
 
           const loginSuccessLogs = auditLogs.filter(log => log.action === 'LOGIN_SUCCESS');
           const loginFailedLogs = auditLogs.filter(log => log.action === 'LOGIN_FAILED');
@@ -253,6 +206,7 @@ export default function UsersPage() {
             lastLoginAt: loginSuccessLogs[0]?.created_at,
             lastLoginIP: loginSuccessLogs[0]?.ip_address,
             uniqueLoginIPs: ipSet.size || undefined,
+            devices,
             address: {
               street: '',
               city: '',
@@ -277,7 +231,7 @@ export default function UsersPage() {
     };
 
     void fetchAllData();
-  }, [selectedCustomerId]); // Only depend on selectedCustomerId
+  }, [selectedCustomerId, customers]);
 
   // Handle status updates - actually calls backend
   const handleUpdateStatus = async (id: string, newStatus: KYCStatus | AccountStatus, reason?: string) => {
@@ -296,9 +250,10 @@ export default function UsersPage() {
       }
 
       if (response?.error) {
-        toast.error(`Failed to update status: ${response.error}`);
-        return;
+        throw new Error(response.error);
       }
+      const responseData = assertApiOk(response!, 'Failed to update user status');
+      toast.success(messageFromPayload(responseData, 'User status updated successfully'));
 
       const statusLabel = String(newStatus);
       await linkOrCreateCaseAndAppendNote({
@@ -313,43 +268,7 @@ export default function UsersPage() {
       const userResponse = await getUserById(id);
       if (userResponse.data) {
         const u = userResponse.data;
-        const mapKYC = (status?: string): KYCStatus => {
-          switch ((status || '').toLowerCase()) {
-            case 'verified':
-            case 'approved':
-              return KYCStatus.APPROVED;
-            case 'rejected':
-              return KYCStatus.REJECTED;
-            default:
-              return KYCStatus.PENDING;
-          }
-        };
-        const mapAccount = (isActive?: boolean, userStatus?: string): AccountStatus => {
-          const normalized = (userStatus || '').toLowerCase();
-          if (normalized === 'deleted' || normalized === 'blocked') return AccountStatus.BLOCKED;
-          return isActive ? AccountStatus.ACTIVE : AccountStatus.BLOCKED;
-        };
-
-        const updatedCustomer: Customer = {
-          id: u.id,
-          firstName: u.first_name || '',
-          lastName: u.last_name || '',
-          email: u.email,
-          phone: u.phone || '',
-          registrationDate: u.created_at,
-          kycStatus: mapKYC(u.kyc_status),
-          accountStatus: mapAccount(u.is_active, u.user_status),
-          riskScore: typeof u.risk_score === 'number' ? Math.min(100, Math.max(0, u.risk_score)) : 0,
-          avatarUrl: '/placeholder-user.jpg',
-          kycDocuments: [],
-          auditLogs: [],
-          address: {
-            street: '',
-            city: '',
-            country: u.country_code || '',
-            zip: '',
-          },
-        };
+        const updatedCustomer: Customer = mapUserToCustomer(u);
 
         // Update in list
         setCustomers(prev => prev.map(c => c.id === id ? updatedCustomer : c));
@@ -371,50 +290,12 @@ export default function UsersPage() {
   const handleUpdateProfile = async (id: string, updates: Partial<{ first_name: string; last_name: string; email: string; phone: string; country_code: string; password: string }>) => {
     try {
       const response = await updateUserProfile(id, updates);
-      if (response.error) {
-        toast.error(`Failed to update profile: ${response.error}`);
-        return;
-      }
+      const responseData = assertApiOk(response, 'Failed to update profile');
+      toast.success(messageFromPayload(responseData, 'Profile updated successfully'));
       const userResponse = await getUserById(id);
       if (userResponse.data) {
         const u = userResponse.data;
-        const mapKYC = (status?: string): KYCStatus => {
-          switch ((status || '').toLowerCase()) {
-            case 'verified':
-            case 'approved':
-              return KYCStatus.APPROVED;
-            case 'rejected':
-              return KYCStatus.REJECTED;
-            default:
-              return KYCStatus.PENDING;
-          }
-        };
-        const mapAccount = (isActive?: boolean, userStatus?: string): AccountStatus => {
-          const normalized = (userStatus || '').toLowerCase();
-          if (normalized === 'deleted' || normalized === 'blocked') return AccountStatus.BLOCKED;
-          return isActive ? AccountStatus.ACTIVE : AccountStatus.BLOCKED;
-        };
-        const updatedCustomer: Customer = {
-          id: u.id,
-          firstName: u.first_name || '',
-          lastName: u.last_name || '',
-          email: u.email,
-          role: u.user_type || undefined,
-          phone: u.phone || '',
-          registrationDate: u.created_at,
-          kycStatus: mapKYC(u.kyc_status),
-          accountStatus: mapAccount(u.is_active, u.user_status),
-          riskScore: typeof u.risk_score === 'number' ? Math.min(100, Math.max(0, u.risk_score)) : 0,
-          avatarUrl: '/placeholder-user.jpg',
-          kycDocuments: [],
-          auditLogs: [],
-          address: {
-            street: '',
-            city: '',
-            country: u.country_code || '',
-            zip: '',
-          },
-        };
+        const updatedCustomer: Customer = mapUserToCustomer(u);
         setCustomers(prev => prev.map(c => (c.id === id ? updatedCustomer : c)));
         if (selectedCustomerId === id) {
           setSelectedCustomer(updatedCustomer);
@@ -432,50 +313,12 @@ export default function UsersPage() {
   const handleUpdateRole = async (id: string, role: string, reason?: string) => {
     try {
       const response = await updateUserRole(id, role, reason);
-      if (response?.error) {
-        toast.error(`Failed to update role: ${response.error}`);
-        return;
-      }
+      const responseData = assertApiOk(response, 'Failed to update role');
+      toast.success(messageFromPayload(responseData, 'User role updated successfully'));
       const userResponse = await getUserById(id);
       if (userResponse.data) {
         const u = userResponse.data;
-        const mapKYC = (status?: string): KYCStatus => {
-          switch ((status || '').toLowerCase()) {
-            case 'verified':
-            case 'approved':
-              return KYCStatus.APPROVED;
-            case 'rejected':
-              return KYCStatus.REJECTED;
-            default:
-              return KYCStatus.PENDING;
-          }
-        };
-        const mapAccount = (isActive?: boolean, userStatus?: string): AccountStatus => {
-          const normalized = (userStatus || '').toLowerCase();
-          if (normalized === 'deleted' || normalized === 'blocked') return AccountStatus.BLOCKED;
-          return isActive ? AccountStatus.ACTIVE : AccountStatus.BLOCKED;
-        };
-        const updatedCustomer: Customer = {
-          id: u.id,
-          firstName: u.first_name || '',
-          lastName: u.last_name || '',
-          email: u.email,
-          role: u.user_type || undefined,
-          phone: u.phone || '',
-          registrationDate: u.created_at,
-          kycStatus: mapKYC(u.kyc_status),
-          accountStatus: mapAccount(u.is_active, u.user_status),
-          riskScore: typeof u.risk_score === 'number' ? Math.min(100, Math.max(0, u.risk_score)) : 0,
-          avatarUrl: '/placeholder-user.jpg',
-          kycDocuments: [],
-          auditLogs: [],
-          address: {
-            street: '',
-            city: '',
-            country: u.country_code || '',
-            zip: '',
-          },
-        };
+        const updatedCustomer: Customer = mapUserToCustomer(u);
         setCustomers(prev => prev.map(c => (c.id === id ? updatedCustomer : c)));
       }
     } catch (err: unknown) {
@@ -490,10 +333,17 @@ export default function UsersPage() {
   const handleDeleteUser = async (id: string, reason?: string) => {
     try {
       const response = await deleteUser(id, reason);
-      if (response.error) {
-        toast.error(`Failed to delete user: ${response.error}`);
-        return;
+      if (response.error) throw new Error(response.error);
+      if (response.data && typeof response.data === 'object') {
+        const data = response.data as DeleteUserResult;
+        const status = String(data.status || '').toLowerCase();
+        const deleted = data.deleted === true;
+        // Backend uses descriptive statuses like `user_hard_deleted`.
+        if (!deleted && status && !status.includes('deleted') && status !== 'success') {
+          throw new Error(String(data.message || 'Failed to delete user'));
+        }
       }
+      toast.success(response?.data?.message || 'User deleted successfully');
 
       // Remove from list
       setCustomers(prev => prev.filter(c => c.id !== id));
@@ -507,7 +357,8 @@ export default function UsersPage() {
       console.error('Failed to delete user:', err);
       const message =
         err instanceof Error ? err.message : 'Unknown error';
-      toast.error(`Failed to delete user: ${message}`);
+      // Throw so the caller (detail panel) can show a single failure toast.
+      throw new Error(message);
     }
   };
 
@@ -539,13 +390,10 @@ export default function UsersPage() {
     );
   };
 
-  const handleAddCustomer = async (data: any) => {
+  const handleAddCustomer = async (data: Partial<User> & { password?: string }) => {
     try {
       const response = await createUser(data);
-      if (response.error) {
-        toast.error(`Failed to create user: ${response.error}`);
-        return;
-      }
+      assertApiOk(response, 'Failed to create user');
       toast.success('User created successfully');
       // Refresh list
       setPage(1);

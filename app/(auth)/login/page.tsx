@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { API_BASE } from '@/lib/constants';
+import { setAccessToken } from '@/lib/auth';
 import { Shield, Lock, Mail } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
@@ -115,6 +116,10 @@ function LoginForm() {
 
       const user = (data as LoginResponse).user;
 
+      if (data.access_token) {
+        setAccessToken(data.access_token);
+      }
+
       const userType = String(user?.user_type || '').toLowerCase();
       if (userType !== 'admin') {
         throw new Error('You are not authorized to access the admin dashboard');
@@ -180,6 +185,9 @@ function LoginForm() {
       const user = data.user;
       if (!user) {
         throw new Error('Login response missing user');
+      }
+      if (data.access_token) {
+        setAccessToken(data.access_token);
       }
       const userType = String(user?.user_type || '').toLowerCase();
       if (userType !== 'admin') {
@@ -360,12 +368,6 @@ function LoginForm() {
               )}
             </form>
 
-            <details className="w-full bg-gradient-to-r from-[#f4fef2] to-[#eafdee] border border-dashed border-[#b9ddb2] rounded-md p-3 px-4 mt-2 text-xs text-gray-700 dark:bg-[#244a1a] dark:from-[#244a1a] dark:to-[#192d16] dark:text-gray-300 cursor-pointer select-none group" open={false}>
-              <summary className="font-semibold text-[#448a33] dark:text-[#66b354] focus:outline-none cursor-pointer mb-1">Need default admin credentials?</summary>
-              <span className="block font-mono text-[#448a33] dark:text-[#66b354] font-bold">
-                admin@kyd.com / password123
-              </span>
-            </details>
           </div>
         </Card>
       </div>
