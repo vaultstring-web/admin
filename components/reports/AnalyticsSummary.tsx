@@ -79,7 +79,7 @@ export const AnalyticsSummary = ({ metrics: systemMetrics }: AnalyticsSummaryPro
                 {metric.title}
               </p>
               <div className="mt-1 flex items-baseline gap-2">
-                <h3 className="text-2xl font-black tracking-tighter text-foreground">
+                <h3 className="text-2xl font-semibold tracking-tighter text-foreground">
                   {metric.value}
                 </h3>
               </div>

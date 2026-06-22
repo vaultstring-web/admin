@@ -62,6 +62,15 @@ export async function apiFetch<T>(
     }
   }
 
+  const method = String(options.method || 'GET').toUpperCase();
+  const unsafe = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
+  if (unsafe && !headers['Idempotency-Key']) {
+    headers['Idempotency-Key'] =
+      typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `admin-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  }
+
   try {
     const response = await fetch(`${API_BASE}${endpoint}`, {
       ...options,
@@ -170,9 +179,18 @@ export async function getKYCApplications(
   });
   if (status) params.append('status', status);
 
-  return apiFetch<{ applications: KYCApplication[]; total?: number }>(
-    `/admin/compliance/kyc?${params.toString()}`
-  );
+  const res = await apiFetch<unknown>(`/admin/compliance/kyc?${params.toString()}`);
+  if (res.error || res.data === undefined) {
+    return res as ApiResponse<{ applications: KYCApplication[]; total?: number }>;
+  }
+  const body = res.data;
+  const applications = pickArray(body, ['applications', 'items']) as KYCApplication[];
+  return {
+    data: {
+      applications,
+      total: pickTotal(body, applications.length),
+    },
+  };
 }
 
 export async function updateKYCApplicationStatus(
@@ -180,9 +198,15 @@ export async function updateKYCApplicationStatus(
   status: string,
   reason?: string
 ): Promise<ApiResponse<{ message: string }>> {
-  return apiFetch<{ message: string }>(`/admin/compliance/kyc/${id}/status`, {
+  return apiFetch<{ message: string }>(`/admin/compliance/kyc/${id}`, {
     method: 'PATCH',
     body: JSON.stringify({ status, reason }),
+  });
+}
+
+export async function assignKYCApplication(id: string): Promise<ApiResponse<{ status: string }>> {
+  return apiFetch<{ status: string }>(`/admin/compliance/kyc/${id}/assign`, {
+    method: 'POST',
   });
 }
 
@@ -425,8 +449,22 @@ export async function updateUserRole(
 export interface AuditLog {
   id: string;
   action: string;
+  title?: string;
+  description?: string;
   user_id?: string;
   user_email?: string;
+  user_full_name?: string;
+  user_phone?: string;
+  user_role?: string;
+  user_avatar_url?: string;
+  customer_id?: string;
+  account_number?: string;
+  subject_full_name?: string;
+  subject_email?: string;
+  subject_phone?: string;
+  subject_customer_id?: string;
+  subject_account_number?: string;
+  subject_avatar_url?: string;
   entity_type?: string;
   entity_id?: string;
   ip_address?: string;
@@ -437,6 +475,8 @@ export interface AuditLog {
   old_values?: Record<string, unknown>;
   new_values?: Record<string, unknown>;
   request_id?: string;
+  trace_hash?: string;
+  trace_prev_hash?: string;
 }
 
 export async function getUserActivity(
@@ -454,9 +494,34 @@ export interface UserTimelineEvent {
   category: string;
   action: string;
   timestamp: string;
+  title?: string;
   actor?: string;
   description?: string;
   metadata?: Record<string, unknown>;
+  forensic?: {
+    request_id?: string;
+    actor?: {
+      id?: string;
+      type?: string;
+      display_name?: string;
+      email?: string;
+    };
+    client?: {
+      ip?: string;
+      user_agent?: string;
+      device_label?: string;
+      geo?: string;
+    };
+    state_change?: {
+      old?: Record<string, unknown>;
+      new?: Record<string, unknown>;
+    };
+    integrity?: {
+      trace_hash?: string;
+      trace_prev_hash?: string;
+      ledger_hash?: string;
+    };
+  };
 }
 
 export async function getUserTimeline(
@@ -512,6 +577,12 @@ export async function updateUserProfile(
 // ANALYTICS & STATS API
 // ============================================================================
 
+export interface ApprovalQueues {
+  kyc: number;
+  transactions: number;
+  treasury: number;
+}
+
 export interface SystemStats {
   total_transactions: number;
   completed: number;
@@ -521,6 +592,22 @@ export interface SystemStats {
   total_volume: number; // Decimal string or number
   total_fees: number;   // Decimal string or number
   active_users: number;
+  // Phase 2 ops KPIs (additive)
+  revenue_today?: number | string;
+  revenue_month?: number | string;
+  revenue_year?: number | string;
+  active_customers?: number;
+  new_customers_today?: number;
+  new_customers_week?: number;
+  new_customers_month?: number;
+  deposit_volume_today?: number | string;
+  withdrawal_volume_today?: number | string;
+  transactions_today?: number;
+  approval_queues?: ApprovalQueues;
+  failed_transactions_today?: number;
+  failed_settlements?: number;
+  open_security_events?: number;
+  open_cases?: number;
 }
 
 export async function getSystemStats(): Promise<ApiResponse<SystemStats>> {
@@ -549,6 +636,9 @@ export interface TreasuryWalletBalance {
   wallet_address: string;
   currency: string;
   available_balance: number | string;
+  reserved_balance?: number | string;
+  ledger_balance?: number | string;
+  pending_balance?: number | string;
 }
 
 export interface FeeMonitoringResponse {
@@ -603,6 +693,21 @@ export async function createTreasuryWithdrawal(input: {
   });
 }
 
+/** Credit a treasury (company) wallet — admin may deposit to fee-collector wallets. */
+export async function depositTreasuryWallet(
+  walletId: string,
+  input: { amount: string; currency: string; source_id: string }
+): Promise<ApiResponse<{ wallet?: unknown; money_api?: unknown }>> {
+  return apiFetch<{ wallet?: unknown; money_api?: unknown }>(`/wallets/${walletId}/deposit`, {
+    method: 'POST',
+    body: JSON.stringify({
+      amount: input.amount,
+      currency: input.currency,
+      source_id: input.source_id,
+    }),
+  });
+}
+
 export async function approveTreasuryWithdrawal(
   id: string
 ): Promise<ApiResponse<{ status: string; message: string; withdrawal: TreasuryWithdrawal }>> {
@@ -622,6 +727,46 @@ export async function rejectTreasuryWithdrawal(
   );
 }
 
+export interface TreasuryOverview {
+  wallets: TreasuryWalletBalance[];
+  today: {
+    fees_by_currency: FeeCurrencyEarnings[];
+    deposits_in: number;
+    withdrawals_out: number;
+    pending_withdrawals: number;
+  };
+  revenue: {
+    today_by_currency: FeeCurrencyEarnings[];
+    month_by_currency: FeeCurrencyEarnings[];
+  };
+  generated_at: string;
+}
+
+export interface TreasuryTransaction {
+  id: string;
+  wallet_id: string;
+  transaction_id: string;
+  entry_type: string;
+  amount: string | number;
+  currency: string;
+  balance_after: string | number;
+  created_at: string;
+}
+
+export async function getTreasuryOverview(): Promise<ApiResponse<TreasuryOverview>> {
+  return apiFetch<TreasuryOverview>('/admin/treasury/overview');
+}
+
+export async function getTreasuryTransactions(
+  limit = 50,
+  offset = 0
+): Promise<ApiResponse<{ transactions: TreasuryTransaction[]; total?: number }>> {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  return apiFetch<{ transactions: TreasuryTransaction[]; total?: number }>(
+    `/admin/treasury/transactions?${params.toString()}`
+  );
+}
+
 export interface RiskAlert {
   id: string;
   reference: string;
@@ -631,6 +776,11 @@ export interface RiskAlert {
   risk_score: number;
   created_at: string;
   flag_reason?: string;
+  sender_id?: string;
+  sender_name?: string;
+  sender_email?: string;
+  receiver_name?: string;
+  receiver_email?: string;
 }
 
 export async function getRiskAlerts(limit = 50, offset = 0): Promise<ApiResponse<{ alerts: RiskAlert[]; total?: number }>> {
@@ -767,6 +917,16 @@ export async function flagTransaction(
   });
 }
 
+export async function bulkFlagTransactions(
+  transactionIds: string[],
+  reason: string
+): Promise<ApiResponse<{ message: string; succeeded?: string[]; failed?: Array<{ id: string; error: string }>; count?: number }>> {
+  return apiFetch(`/admin/transactions/bulk-flag`, {
+    method: 'POST',
+    body: JSON.stringify({ transaction_ids: transactionIds, reason }),
+  });
+}
+
 export async function reverseTransaction(
   id: string,
   reason: string
@@ -892,6 +1052,54 @@ export interface BlockchainTransaction {
   chaincode?: string;
   blockchain_tx_hash?: string;
   blockchain_status?: string;
+  explorer_url?: string;
+  network?: string;
+  mode?: string;
+}
+
+export interface BlockchainStatus {
+  mode: 'simulated' | 'vaultchain' | 'testnet' | 'mainnet' | string;
+  network: string;
+  simulated: boolean;
+  healthy: boolean;
+  horizon_url?: string;
+  explorer_base_url?: string;
+  last_sync_at?: string;
+  pending_settlements?: number;
+  pending_onchain_transactions?: number;
+  required_confirmations?: number;
+  mainnet_enabled?: boolean;
+  block_height?: number;
+  head_block_hash?: string;
+  chain_valid?: boolean;
+  integrity_status?: 'secure' | 'degraded' | 'halted' | string;
+  chain_halted?: boolean;
+  merkle_verified?: boolean;
+  quorum_required?: number;
+  quorum_met_on_head?: boolean;
+  last_verified_at?: string;
+}
+
+export interface VaultChainIntegrity {
+  status: 'secure' | 'degraded' | 'halted' | string;
+  chain_valid: boolean;
+  chain_halted: boolean;
+  first_bad_height?: number;
+  quorum_required: number;
+  quorum_met_on_head: boolean;
+  merkle_verified: boolean;
+  last_verified_at?: string;
+  error?: string;
+}
+
+export interface VaultChainVerifyReport {
+  valid: boolean;
+  block_count: number;
+  head_height: number;
+  head_hash?: string;
+  error_at_height?: number;
+  error?: string;
+  checked_at: string;
 }
 
 export interface WalletAddress {
@@ -902,12 +1110,20 @@ export interface WalletAddress {
   balance?: number | string;
   currency?: string;
   user_id?: string;
+  user_email?: string;
+  user_phone?: string;
+  user_avatar_url?: string;
+  cardholder_name?: string;
   created_at?: string;
   // Raw fields coming directly from the backend wallets endpoint
   wallet_id?: string;
   wallet_address?: string | null;
   available_balance?: number | string;
   status?: string;
+  deposits_today?: number;
+  withdrawals_today?: number;
+  pending_count?: number;
+  failed_count?: number;
 }
 
 export type Wallet = WalletAddress;
@@ -916,8 +1132,62 @@ export async function getUserWallets(userId: string): Promise<ApiResponse<{ addr
   return apiFetch<{ addresses: Wallet[] }>(`/admin/blockchain/wallets?user_id=${userId}`);
 }
 
+/** Customer ledger wallets (primary ops view). */
+export async function getAllWallets(
+  limit = 50,
+  offset = 0,
+  filters?: { user_id?: string; currency?: string; q?: string }
+): Promise<ApiResponse<{ wallets: WalletAddress[]; total?: number }>> {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+  if (filters?.user_id) params.set('user_id', filters.user_id);
+  if (filters?.currency) params.set('currency', filters.currency);
+  if (filters?.q) params.set('q', filters.q);
+
+  const res = await apiFetch<unknown>(`/admin/wallets?${params.toString()}`);
+  if (res.error || res.data === undefined) {
+    return res as ApiResponse<{ wallets: WalletAddress[]; total?: number }>;
+  }
+  const body = res.data;
+  const raw = pickArray(body, ['wallets', 'addresses', 'items']);
+  const wallets = raw.map((row) => {
+    if (!isRecord(row)) return row as WalletAddress;
+    const walletId = String(row.wallet_id ?? row.id ?? '');
+    const addr = row.wallet_address ?? row.address ?? row.formatted_wallet_address;
+    return {
+      ...(row as WalletAddress),
+      id: walletId,
+      wallet_id: walletId || undefined,
+      address: typeof addr === 'string' ? addr : undefined,
+      wallet_address: typeof addr === 'string' ? addr : null,
+      balance: row.available_balance ?? row.balance,
+      currency: row.currency != null ? String(row.currency) : undefined,
+    } as WalletAddress;
+  });
+  return {
+    data: {
+      wallets,
+      total: pickTotal(body, wallets.length),
+    },
+  };
+}
+
 export async function getBlockchainNetworks(): Promise<ApiResponse<{ networks: BlockchainNetwork[] }>> {
   return apiFetch<{ networks: BlockchainNetwork[] }>('/admin/blockchain/networks');
+}
+
+export async function getBlockchainStatus(): Promise<ApiResponse<BlockchainStatus>> {
+  return apiFetch<BlockchainStatus>('/admin/blockchain/status');
+}
+
+export async function verifyVaultChain(): Promise<ApiResponse<VaultChainVerifyReport>> {
+  return apiFetch<VaultChainVerifyReport>('/admin/blockchain/verify-chain');
+}
+
+export async function getVaultChainIntegrity(): Promise<ApiResponse<VaultChainIntegrity>> {
+  return apiFetch<VaultChainIntegrity>('/admin/blockchain/integrity');
 }
 
 export async function addBlockchainNetwork(network: Partial<BlockchainNetwork>): Promise<ApiResponse<BlockchainNetwork>> {
@@ -1004,6 +1274,68 @@ export async function unfreezeWallet(walletId: string): Promise<ApiResponse<{ st
   });
 }
 
+export interface LedgerChainEntry {
+  id: string;
+  transaction_id: string;
+  wallet_id: string;
+  entry_type: string;
+  amount: string | number;
+  currency: string;
+  balance_after: string | number;
+  created_at: string;
+  previous_hash?: string;
+  hash: string;
+  expected_previous_hash?: string;
+  calculated_hash?: string;
+  link_ok?: boolean;
+  hash_ok?: boolean;
+}
+
+export interface LedgerChainReport {
+  wallet_id: string;
+  valid: boolean;
+  count: number;
+  entries: LedgerChainEntry[];
+}
+
+export interface WalletOpsSummary {
+  wallet_id: string;
+  currency: string;
+  status: string;
+  available_balance: string | number;
+  pending_balance: string | number;
+  frozen_balance: string | number;
+  withdrawals_today: number;
+  deposits_today: number;
+  failed_tx_count: number;
+  pending_tx_count: number;
+  suspicious_tx_count: number;
+  revenue_today?: string | number;
+  commission_today?: string | number;
+  ledger_valid?: boolean;
+}
+
+export async function getWalletLedgerChain(
+  walletId: string,
+  limit = 50
+): Promise<ApiResponse<LedgerChainReport>> {
+  return apiFetch<LedgerChainReport>(
+    `/admin/blockchain/wallets/${walletId}/ledger-chain?limit=${limit}`
+  );
+}
+
+export async function verifyWalletLedger(
+  walletId: string
+): Promise<ApiResponse<{ wallet_id: string; valid: boolean; timestamp?: string }>> {
+  return apiFetch<{ wallet_id: string; valid: boolean; timestamp?: string }>(
+    `/admin/blockchain/wallets/${walletId}/verify-ledger`
+  );
+}
+
+export async function getWalletOpsSummary(walletId: string): Promise<ApiResponse<WalletOpsSummary>> {
+  return apiFetch<WalletOpsSummary>(`/admin/blockchain/wallets/${walletId}/ops-summary`);
+}
+
 // ============================================================================
 // ANALYTICS & REPORTS API
 // ============================================================================
@@ -1017,6 +1349,18 @@ export interface SystemMetrics {
   failed_transactions: number;
   pending_transactions: number;
   last_updated: string;
+  revenue_today?: number | string;
+  revenue_month?: number | string;
+  revenue_year?: number | string;
+  transactions_today?: number;
+  deposit_volume_today?: number | string;
+  withdrawal_volume_today?: number | string;
+  new_customers_today?: number;
+  new_customers_month?: number;
+  approval_queues?: ApprovalQueues;
+  open_security_events?: number;
+  open_cases?: number;
+  failed_settlements?: number;
 }
 
 export interface EarningsReport {
@@ -1035,6 +1379,8 @@ export async function getAuditLogs(
     user_id?: string;
     startDate?: string;
     endDate?: string;
+    search?: string;
+    excludeNoise?: boolean;
   }
 ): Promise<ApiResponse<{ logs: AuditLog[]; total?: number }>> {
   const params = new URLSearchParams({
@@ -1046,6 +1392,8 @@ export async function getAuditLogs(
   if (filters?.user_id) params.append('user_id', filters.user_id);
   if (filters?.startDate) params.append('start_date', filters.startDate);
   if (filters?.endDate) params.append('end_date', filters.endDate);
+  if (filters?.search) params.append('search', filters.search);
+  if (filters?.excludeNoise === false) params.append('exclude_noise', 'false');
 
   const res = await apiFetch<unknown>(`/admin/audit-logs?${params.toString()}`);
   if (res.error || res.data === undefined) {
@@ -1089,24 +1437,35 @@ export async function getCompanyProfile(): Promise<ApiResponse<CompanyProfileRes
 }
 
 export async function getSystemMetrics(): Promise<ApiResponse<SystemMetrics>> {
-  // Map /admin/analytics/metrics to SystemMetrics
   const response = await apiFetch<SystemStats>('/admin/analytics/metrics');
   if (response.error || !response.data) {
     return { error: response.error };
   }
-  
+
   const stats = response.data;
   return {
     data: {
-      total_users: stats.active_users,
-      active_users: stats.active_users,
+      total_users: stats.active_customers ?? stats.active_users,
+      active_users: stats.active_customers ?? stats.active_users,
       total_transactions: stats.total_transactions,
       total_volume: stats.total_volume,
       total_earnings: stats.total_fees,
-      failed_transactions: stats.flagged,
+      failed_transactions: stats.failed_transactions_today ?? stats.flagged,
       pending_transactions: stats.pending,
-      last_updated: new Date().toISOString()
-    }
+      last_updated: new Date().toISOString(),
+      revenue_today: stats.revenue_today,
+      revenue_month: stats.revenue_month,
+      revenue_year: stats.revenue_year,
+      transactions_today: stats.transactions_today,
+      deposit_volume_today: stats.deposit_volume_today,
+      withdrawal_volume_today: stats.withdrawal_volume_today,
+      new_customers_today: stats.new_customers_today,
+      new_customers_month: stats.new_customers_month,
+      approval_queues: stats.approval_queues,
+      open_security_events: stats.open_security_events,
+      open_cases: stats.open_cases,
+      failed_settlements: stats.failed_settlements,
+    },
   };
 }
 
@@ -1143,6 +1502,16 @@ export async function getSystemStatus(): Promise<ApiResponse<SystemStatusRespons
   return apiFetch<SystemStatusResponse>('/admin/system/status');
 }
 
+export async function updateMaintenanceMode(payload: {
+  enabled: boolean;
+  message: string;
+}): Promise<ApiResponse<{ enabled: boolean; message: string }>> {
+  return apiFetch<{ enabled: boolean; message: string }>('/admin/system/maintenance', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function getForexRates(): Promise<ApiResponse<unknown>> {
   return apiFetch<unknown>('/forex/rates');
 }
@@ -1176,25 +1545,111 @@ type BackendAdminNotification = {
   created_at: string;
 };
 
+export type NotificationQuery = {
+  type?: string;
+  category?: string;
+  unreadOnly?: boolean;
+  readOnly?: boolean;
+  q?: string;
+};
+
 export async function getNotifications(
   limit = 50,
-  offset = 0
+  offset = 0,
+  query?: NotificationQuery
 ): Promise<ApiResponse<{ notifications: Notification[]; total?: number }>> {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+  if (query?.type && query.type !== 'all') params.set('type', query.type);
+  if (query?.category && query.category !== 'all') params.set('category', query.category);
+  if (query?.unreadOnly) params.set('is_read', 'false');
+  if (query?.readOnly) params.set('is_read', 'true');
+  if (query?.q) params.set('q', query.q);
+
   const res = await apiFetch<{ notifications: BackendAdminNotification[]; total?: number }>(
-    `/admin/notifications?limit=${limit}&offset=${offset}`
+    `/admin/notifications?${params.toString()}`
   );
   if (!res.data) return res as unknown as ApiResponse<{ notifications: Notification[]; total?: number }>;
-  const mapped: Notification[] = (res.data.notifications || []).map((n) => ({
-    id: n.id,
-    title: n.title,
-    message: n.message,
-    type: String(n.type || 'system').toLowerCase(),
-    status: n.is_read ? 'read' : 'unread',
-    timestamp: n.created_at,
-    metadata: n.data,
-    userId: n.user_id,
-  }));
+  const mapped: Notification[] = (res.data.notifications || []).map((n) => {
+    const rawType = String(n.type || 'system').toLowerCase();
+    const category = typeof n.data?.category === 'string' ? n.data.category : '';
+    let uiType = 'system';
+    if (rawType === 'security_alert' || category === 'security') uiType = 'security';
+    else if (category === 'transaction' || rawType.includes('payment')) uiType = 'payment';
+    else if (category === 'customer') uiType = 'info';
+    return {
+      id: n.id,
+      title: n.title,
+      message: n.message,
+      type: uiType,
+      status: n.is_read ? 'read' : 'unread',
+      timestamp: n.created_at,
+      metadata: n.data,
+      userId: n.user_id,
+    };
+  });
   return { data: { notifications: mapped, total: res.data.total } };
+}
+
+export interface ActivityFeedItem {
+  id: string;
+  action: string;
+  title?: string;
+  description?: string;
+  user_email?: string;
+  user_full_name?: string;
+  user_phone?: string;
+  user_role?: string;
+  user_avatar_url?: string;
+  customer_id?: string;
+  account_number?: string;
+  user_id?: string;
+  entity_type?: string;
+  entity_id?: string;
+  ip_address?: string;
+  status_code?: number;
+  created_at: string;
+  old_values?: Record<string, unknown>;
+  new_values?: Record<string, unknown>;
+}
+
+export async function getActivityFeed(
+  limit = 50,
+  offset = 0,
+  since?: string,
+  excludeNoise = true
+): Promise<ApiResponse<{ items: ActivityFeedItem[]; total?: number }>> {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+  if (since) params.set('since', since);
+  if (!excludeNoise) params.set('exclude_noise', 'false');
+  const res = await apiFetch<unknown>(`/admin/activity?${params.toString()}`);
+  if (res.error || res.data === undefined) {
+    return res as ApiResponse<{ items: ActivityFeedItem[]; total?: number }>;
+  }
+  const body = res.data;
+  const items = pickArray(body, ['items', 'logs']) as ActivityFeedItem[];
+  return {
+    data: {
+      items,
+      total: pickTotal(body, items.length),
+    },
+  };
+}
+
+export async function reviewTransaction(
+  id: string,
+  action: 'approve' | 'reject',
+  reason?: string
+): Promise<ApiResponse<{ message: string }>> {
+  return apiFetch(`/admin/transactions/${id}/review`, {
+    method: 'POST',
+    body: JSON.stringify({ action, reason }),
+  });
 }
 
 export async function markNotificationRead(id: string): Promise<ApiResponse<{ message: string }>> {
@@ -1207,4 +1662,104 @@ export async function markAllNotificationsRead(): Promise<ApiResponse<{ message:
 
 export async function archiveNotification(id: string): Promise<ApiResponse<{ message: string }>> {
   return apiFetch(`/admin/notifications/${id}`, { method: 'DELETE' });
+}
+
+export interface ApprovalRequest {
+  id: string;
+  entity_type: string;
+  entity_id: string;
+  action: string;
+  status: string;
+  maker_id: string;
+  checker_id?: string;
+  maker_email?: string;
+  checker_email?: string;
+  payload?: Record<string, unknown>;
+  reason?: string;
+  expires_at: string;
+  created_at: string;
+}
+
+export interface AMLRiskAlert {
+  id: string;
+  severity: string;
+  reason: string;
+  rule_code: string;
+  status: string;
+  user_email?: string;
+  transaction_ref?: string;
+  created_at: string;
+}
+
+export interface ReconciliationSummary {
+  wallet_mismatches: number;
+  unsettled_count: number;
+  pending_approval_count: number;
+  flagged_count: number;
+  open_risk_alerts: number;
+  daily_settlement: { completed_today: number; failed_today: number; pending_today: number; volume_today: string };
+  mismatch_samples?: Array<{ wallet_id: string; currency: string; available_balance: string; ledger_balance: string; difference: string }>;
+}
+
+export interface UserRiskProfile {
+  composite_score: number;
+  risk_level: string;
+  kyc_status: string;
+  failed_login_attempts: number;
+  flagged_transactions: number;
+  open_risk_alerts: number;
+  signals: Array<{ code: string; label: string; impact: number; description: string }>;
+}
+
+export async function getApprovalRequests(status = 'pending', limit = 50, offset = 0) {
+  const params = new URLSearchParams({ status, limit: String(limit), offset: String(offset) });
+  return apiFetch<{ approvals: ApprovalRequest[]; total?: number }>(`/admin/approvals?${params}`);
+}
+
+export async function approveRequest(id: string, note?: string) {
+  return apiFetch(`/admin/approvals/${id}/approve`, { method: 'POST', body: JSON.stringify({ note }) });
+}
+
+export async function rejectApprovalRequest(id: string, note?: string) {
+  return apiFetch(`/admin/approvals/${id}/reject`, { method: 'POST', body: JSON.stringify({ note }) });
+}
+
+export async function getReconciliationSummary() {
+  return apiFetch<ReconciliationSummary>('/admin/reconciliation/summary');
+}
+
+export async function getUserRiskProfile(userId: string) {
+  return apiFetch<UserRiskProfile>(`/admin/users/${userId}/risk-profile`);
+}
+
+export async function revokeUserSessions(userId: string) {
+  return apiFetch(`/admin/users/${userId}/sessions/revoke`, { method: 'POST' });
+}
+
+export async function getAMLRiskAlerts(status = 'open', limit = 50, offset = 0) {
+  const params = new URLSearchParams({ status, limit: String(limit), offset: String(offset) });
+  return apiFetch<{ alerts: AMLRiskAlert[]; total?: number }>(`/admin/compliance/risk-alerts?${params}`);
+}
+
+export async function getRegulatoryPack(period = 'month') {
+  return apiFetch<Record<string, unknown>>(`/admin/compliance/regulatory-pack?period=${period}`);
+}
+
+export async function getPlatformLimits() {
+  return apiFetch<Record<string, unknown>>('/admin/compliance/limits');
+}
+
+export async function getOpsHealth() {
+  return apiFetch<Record<string, unknown>>('/admin/ops/health');
+}
+
+export function auditExportUrl(start?: string, end?: string) {
+  const params = new URLSearchParams({ format: 'csv' });
+  if (start) params.set('start', start);
+  if (end) params.set('end', end);
+  return `${API_BASE}/admin/audit-logs/export?${params.toString()}`;
+}
+
+export function riskAlertsExportUrl(status = 'open') {
+  return `${API_BASE}/admin/compliance/risk-alerts/export?status=${status}`;
 }

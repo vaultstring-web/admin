@@ -22,7 +22,7 @@ export const CurrencySpreadAnalysis = () => {
   ];
 
   return (
-    <Card className="border-none shadow-sm bg-card overflow-hidden">
+    <Card className="vs-data-card border-none shadow-none overflow-hidden">
       <CardHeader className="pb-4">
         <div className="flex items-center justify-between">
           <div className="space-y-1">

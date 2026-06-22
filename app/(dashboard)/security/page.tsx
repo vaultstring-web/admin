@@ -5,14 +5,16 @@ import { SecurityOverview } from "@/components/security/SecurityOverview"
 import { SecurityEventsTable } from "@/components/security/SecurityEventsTable"
 import { ActiveBlocklist } from "@/components/security/ActiveBlocklist"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { DebouncedSearchInput } from "@/components/enterprise/DebouncedSearchInput"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Switch } from "@/components/ui/switch"
 import { RefreshCcw, Shield } from "lucide-react"
 import { SecurityService } from "@/services/security"
 import { SecurityEvent, BlocklistEntry, SystemHealthMetric, RiskConfig, RiskStatus, RiskUsageMetrics } from "@/components/security/types"
 import { MonitoringLayout } from "@/components/monitoring/MonitoringLayout"
+import { DetailDrawer } from "@/components/monitoring/DetailDrawer"
+import { SecurityEventDetail } from "@/components/security/SecurityEventDetail"
+import { RiskConfigPanel } from "@/components/security/RiskConfigPanel"
 import { createCase } from "@/lib/api"
 import { assertApiOk } from "@/lib/api"
 import { linkOrCreateCaseAndAppendNote } from "@/lib/caseLinking"
@@ -20,6 +22,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "sonner"
 import { useAuth } from "@/contexts/AuthContext"
+import { DEFAULT_DEBOUNCE_MS } from "@/hooks/useDebouncedSearch"
 
 const DEFAULT_RISK_CONFIG: RiskConfig = {
   enable_circuit_breaker: false,
@@ -45,7 +48,7 @@ function normalizeRiskConfig(input: RiskConfig | null | undefined): RiskConfig {
 
 export default function SecurityPage() {
   const { can } = useAuth()
-  const canWrite = can("admin.write")
+  const canWrite = can("security.write")
   const [events, setEvents] = useState<SecurityEvent[]>([])
   const [eventsPage, setEventsPage] = useState(1)
   const [eventsTotal, setEventsTotal] = useState(0)
@@ -83,6 +86,10 @@ export default function SecurityPage() {
   const [caseEntityType, setCaseEntityType] = useState<'user' | 'ip'>('user')
   const [caseEntityId, setCaseEntityId] = useState("")
   const [creatingCase, setCreatingCase] = useState(false)
+  const [selectedEvent, setSelectedEvent] = useState<SecurityEvent | null>(null)
+  const [eventDrawerOpen, setEventDrawerOpen] = useState(false)
+  const [riskDrawerOpen, setRiskDrawerOpen] = useState(false)
+  const [blocklistDrawerOpen, setBlocklistDrawerOpen] = useState(false)
 
   const refreshBlocklist = async () => {
     try {
@@ -340,7 +347,7 @@ export default function SecurityPage() {
     const t = setTimeout(() => {
       setEventsPage(1)
       fetchEvents(1)
-    }, 300)
+    }, DEFAULT_DEBOUNCE_MS)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventsFilters])
@@ -352,320 +359,132 @@ export default function SecurityPage() {
   )
 
   return (
+    <>
     <MonitoringLayout
-      title="Security Center"
-      subtitle="Monitor threats, system health, and manage security policies."
+      breadcrumbs={[
+        { label: "Admin", href: "/" },
+        { label: "Security" },
+      ]}
+      title="Security center"
+      subtitle="High-risk events, investigation, and blocklist controls."
+      headerActions={
+        <>
+          <Button variant="outline" size="sm" onClick={fetchAllData} disabled={loading}>
+            <RefreshCcw className={`mr-1.5 h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
+          {riskStatus && (
+            <Button
+              size="sm"
+              variant={riskStatus.global_system_pause ? "destructive" : "secondary"}
+              onClick={toggleGlobalPause}
+              disabled={updatingRisk || !canWrite}
+            >
+              <Shield className="mr-1.5 h-3.5 w-3.5" />
+              {riskStatus.global_system_pause ? "Resume processing" : "Pause processing"}
+            </Button>
+          )}
+          <Button size="sm" variant="outline" onClick={() => setRiskDrawerOpen(true)}>
+            Risk settings
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setBlocklistDrawerOpen(true)}>
+            Blocklist ({blocklist.length})
+          </Button>
+        </>
+      }
       filters={
-        <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Actions</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <Button variant="outline" size="sm" onClick={fetchAllData} disabled={loading} className="w-full justify-start">
-                <RefreshCcw className={`mr-2 h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-                Refresh
-              </Button>
-              {riskStatus && (
-                <Button
-                  size="sm"
-                  variant={riskStatus.global_system_pause ? "destructive" : "secondary"}
-                  onClick={toggleGlobalPause}
-                  disabled={updatingRisk || !canWrite}
-                  className="w-full justify-start"
-                >
-                  <Shield className="mr-2 h-4 w-4" />
-                  {riskStatus.global_system_pause ? "Resume Processing" : "Pause Processing"}
-                </Button>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Event filters</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="space-y-2">
-                <Label>Presets</Label>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      setEventsSearch("brute_force")
-                      setEventsUserId("")
-                      setEventsIP("")
-                      setEventsPage(1)
-                    }}
-                  >
-                    Brute force
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      setEventsSearch("velocity")
-                      setEventsUserId("")
-                      setEventsIP("")
-                      setEventsPage(1)
-                    }}
-                  >
-                    Velocity hits
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      setEventsSearch("risk_block")
-                      setEventsUserId("")
-                      setEventsIP("")
-                      setEventsPage(1)
-                    }}
-                  >
-                    Risk blocks
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      setEventsSearch("blockchain_mismatch")
-                      setEventsUserId("")
-                      setEventsIP("")
-                      setEventsPage(1)
-                    }}
-                  >
-                    Chain mismatch
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setEventsSearch("")
-                      setEventsUserId("")
-                      setEventsIP("")
-                      setEventsPage(1)
-                    }}
-                  >
-                    Clear
-                  </Button>
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="eventsSearch">Search</Label>
-                <Input id="eventsSearch" value={eventsSearch} onChange={(e) => { setEventsSearch(e.target.value); setEventsPage(1) }} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="eventsUser">User ID</Label>
-                <Input id="eventsUser" value={eventsUserId} onChange={(e) => { setEventsUserId(e.target.value); setEventsPage(1) }} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="eventsIP">IP</Label>
-                <Input id="eventsIP" value={eventsIP} onChange={(e) => { setEventsIP(e.target.value); setEventsPage(1) }} />
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+        <>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setEventsSearch("brute_force")
+              setEventsUserId("")
+              setEventsIP("")
+              setEventsPage(1)
+            }}
+          >
+            Brute force
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setEventsSearch("velocity")
+              setEventsUserId("")
+              setEventsIP("")
+              setEventsPage(1)
+            }}
+          >
+            Velocity hits
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setEventsSearch("risk_block")
+              setEventsUserId("")
+              setEventsIP("")
+              setEventsPage(1)
+            }}
+          >
+            Risk blocks
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setEventsSearch("blockchain_mismatch")
+              setEventsUserId("")
+              setEventsIP("")
+              setEventsPage(1)
+            }}
+          >
+            Chain mismatch
+          </Button>
+          <DebouncedSearchInput
+            id="eventsSearch"
+            value={eventsSearch}
+            onDebouncedChange={(value) => { setEventsSearch(value); setEventsPage(1) }}
+            placeholder="Search events…"
+            className="h-8 w-[160px]"
+          />
+          <Input
+            id="eventsUser"
+            value={eventsUserId}
+            onChange={(e) => { setEventsUserId(e.target.value); setEventsPage(1) }}
+            placeholder="User ID"
+            className="h-8 w-[140px]"
+          />
+          <Input
+            id="eventsIP"
+            value={eventsIP}
+            onChange={(e) => { setEventsIP(e.target.value); setEventsPage(1) }}
+            placeholder="IP address"
+            className="h-8 w-[140px]"
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setEventsSearch("")
+              setEventsUserId("")
+              setEventsIP("")
+              setEventsPage(1)
+            }}
+          >
+            Clear
+          </Button>
+        </>
       }
     >
       <SecurityOverview metrics={health} />
 
-      {riskUsageMetrics ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Risk Usage</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            <div className="text-sm text-muted-foreground">
-              Daily volume: <span className="font-mono">{riskUsageMetrics.daily_volume}</span> /{" "}
-              <span className="font-mono">{riskUsageMetrics.max_daily_limit}</span>
-            </div>
-            <div className="text-sm text-muted-foreground">
-              Usage: {((riskUsageMetrics.daily_usage_ratio ?? 0) * 100).toFixed(1)}%
-            </div>
-            <div className="text-xs text-muted-foreground">
-              Hourly velocity limit: {riskUsageMetrics.max_velocity_per_hour}, Daily velocity limit: {riskUsageMetrics.max_velocity_per_day}
-            </div>
-            <div className="text-xs text-muted-foreground">
-              Users in cool-off: {riskUsageMetrics.cool_off_users}
-            </div>
-          </CardContent>
-        </Card>
-      ) : (
-        <Card>
-          <CardHeader>
-            <CardTitle>Risk Usage</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-muted-foreground">
-            No risk metrics yet. Activity will appear here after transactions and risk events are processed.
-          </CardContent>
-        </Card>
-      )}
-
-      {localRiskConfig ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Risk Configuration</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="maxDailyLimit">Max Daily Limit</Label>
-                <Input
-                  id="maxDailyLimit"
-                  type="number"
-                  value={localRiskConfig.max_daily_limit}
-                  onChange={(e) =>
-                    setLocalRiskConfig({
-                      ...localRiskConfig,
-                      max_daily_limit: Number(e.target.value || 0)
-                    })
-                  }
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="highValueThreshold">High Value Threshold</Label>
-                <Input
-                  id="highValueThreshold"
-                  type="number"
-                  value={localRiskConfig.high_value_threshold}
-                  onChange={(e) =>
-                    setLocalRiskConfig({
-                      ...localRiskConfig,
-                      high_value_threshold: Number(e.target.value || 0)
-                    })
-                  }
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="maxVelocityPerHour">Max Velocity Per Hour</Label>
-                <Input
-                  id="maxVelocityPerHour"
-                  type="number"
-                  value={localRiskConfig.max_velocity_per_hour}
-                  onChange={(e) =>
-                    setLocalRiskConfig({
-                      ...localRiskConfig,
-                      max_velocity_per_hour: Number(e.target.value || 0)
-                    })
-                  }
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="maxVelocityPerDay">Max Velocity Per Day</Label>
-                <Input
-                  id="maxVelocityPerDay"
-                  type="number"
-                  value={localRiskConfig.max_velocity_per_day}
-                  onChange={(e) =>
-                    setLocalRiskConfig({
-                      ...localRiskConfig,
-                      max_velocity_per_day: Number(e.target.value || 0)
-                    })
-                  }
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="suspiciousLocationAlert">Suspicious Location Alert</Label>
-              <Input
-                id="suspiciousLocationAlert"
-                value={localRiskConfig.suspicious_location_alert}
-                onChange={(e) =>
-                  setLocalRiskConfig({
-                    ...localRiskConfig,
-                    suspicious_location_alert: e.target.value
-                  })
-                }
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="restrictedCountries">Restricted Countries (comma separated)</Label>
-              <Input
-                id="restrictedCountries"
-                value={localRiskConfig.restricted_countries.join(",")}
-                onChange={(e) =>
-                  setLocalRiskConfig({
-                    ...localRiskConfig,
-                    restricted_countries: e.target.value
-                      .split(",")
-                      .map((c) => c.trim())
-                      .filter((c) => c.length > 0)
-                  })
-                }
-              />
-            </div>
-
-            <div className="flex items-center justify-between">
-              <div className="space-y-1">
-                <Label htmlFor="enableDisputeResolution">Enable Dispute Resolution</Label>
-              </div>
-              <Switch
-                id="enableDisputeResolution"
-                checked={localRiskConfig.enable_dispute_resolution}
-                onCheckedChange={(checked) =>
-                  setLocalRiskConfig({
-                    ...localRiskConfig,
-                    enable_dispute_resolution: checked
-                  })
-                }
-              />
-            </div>
-
-            <div className="flex justify-end">
-              <Button
-                size="sm"
-                disabled={updatingRisk || !canWrite}
-                onClick={async () => {
-                  if (!localRiskConfig) return
-                  try {
-                    if (!canWrite) return
-                    setUpdatingRisk(true)
-                    const res = await SecurityService.updateRiskConfig({
-                      max_daily_limit: localRiskConfig.max_daily_limit,
-                      high_value_threshold: localRiskConfig.high_value_threshold,
-                      max_velocity_per_hour: localRiskConfig.max_velocity_per_hour,
-                      max_velocity_per_day: localRiskConfig.max_velocity_per_day,
-                      suspicious_location_alert: localRiskConfig.suspicious_location_alert,
-                      restricted_countries: localRiskConfig.restricted_countries,
-                      enable_dispute_resolution: localRiskConfig.enable_dispute_resolution
-                    })
-                    if (assertApiOk(res, "Failed to save risk settings")) {
-                      await fetchStaticData()
-                    }
-                  } catch (error) {
-                    console.error("Failed to update risk configuration", error)
-                  } finally {
-                    setUpdatingRisk(false)
-                  }
-                }}
-              >
-                Save Risk Settings
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      ) : (
-        <Card>
-          <CardHeader>
-            <CardTitle>Risk Configuration</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-muted-foreground">
-            Risk configuration is unavailable right now. Verify backend risk endpoints are reachable.
-          </CardContent>
-        </Card>
-      )}
-
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
-        {/* Main Events Table - Takes up 5/7 columns on large screens */}
-        <div className="col-span-4 lg:col-span-5">
       <SecurityEventsTable 
         events={events} 
         page={eventsPage}
@@ -676,6 +495,10 @@ export default function SecurityPage() {
         onUpdateStatus={canWrite ? updateEventStatus : undefined}
         onBlock={canWrite ? blockFromEvent : undefined}
         onCreateCase={canWrite ? openCaseFromEvent : undefined}
+        onSelectEvent={(event) => {
+          setSelectedEvent(event)
+          setEventDrawerOpen(true)
+        }}
         onSelectTarget={(t) => {
           if (t.user_id) setEventsUserId(t.user_id)
           if (t.ip) setEventsIP(t.ip)
@@ -686,21 +509,6 @@ export default function SecurityPage() {
           fetchEvents(page)
         }}
       />
-        </div>
-
-        {/* Sidebar/Blocklist - Takes up 2/7 columns */}
-        <div className="col-span-4 lg:col-span-2">
-          <ActiveBlocklist 
-            entries={paginatedBlocklist} 
-            page={blocklistPage}
-            total={blocklist.length}
-            limit={blocklistLimit}
-            onPageChange={setBlocklistPage}
-            onAddEntry={canWrite ? addBlockEntry : undefined}
-            onRemoveEntry={canWrite ? removeBlockEntry : undefined}
-          />
-        </div>
-      </div>
 
       <Dialog open={caseOpen} onOpenChange={setCaseOpen}>
         <DialogContent className="sm:max-w-xl">
@@ -754,5 +562,88 @@ export default function SecurityPage() {
         </DialogContent>
       </Dialog>
     </MonitoringLayout>
+
+    <DetailDrawer
+      open={eventDrawerOpen}
+      onOpenChange={(open) => {
+        setEventDrawerOpen(open)
+        if (!open) setSelectedEvent(null)
+      }}
+      title="Security event"
+      description={selectedEvent ? String(selectedEvent.event_type || selectedEvent.type || selectedEvent.id) : undefined}
+    >
+      {selectedEvent ? (
+        <SecurityEventDetail
+          event={selectedEvent}
+          canWrite={canWrite}
+          onUpdateStatus={updateEventStatus}
+          onBlock={blockFromEvent}
+          onCreateCase={openCaseFromEvent}
+        />
+      ) : null}
+    </DetailDrawer>
+
+    <DetailDrawer
+      open={riskDrawerOpen}
+      onOpenChange={setRiskDrawerOpen}
+      title="Risk policy"
+      description="Thresholds, velocity limits, and usage metrics."
+      widthClassName="sm:max-w-xl"
+    >
+      {localRiskConfig ? (
+        <RiskConfigPanel
+          config={localRiskConfig}
+          usage={riskUsageMetrics}
+          canWrite={canWrite}
+          saving={updatingRisk}
+          onChange={setLocalRiskConfig}
+          onSave={async () => {
+            if (!localRiskConfig || !canWrite) return
+            try {
+              setUpdatingRisk(true)
+              const res = await SecurityService.updateRiskConfig({
+                max_daily_limit: localRiskConfig.max_daily_limit,
+                high_value_threshold: localRiskConfig.high_value_threshold,
+                max_velocity_per_hour: localRiskConfig.max_velocity_per_hour,
+                max_velocity_per_day: localRiskConfig.max_velocity_per_day,
+                suspicious_location_alert: localRiskConfig.suspicious_location_alert,
+                restricted_countries: localRiskConfig.restricted_countries,
+                enable_dispute_resolution: localRiskConfig.enable_dispute_resolution,
+              })
+              if (assertApiOk(res, "Failed to save risk settings")) {
+                await fetchStaticData()
+                toast.success("Risk settings saved")
+              }
+            } catch (error) {
+              console.error("Failed to update risk configuration", error)
+              toast.error("Failed to save risk settings")
+            } finally {
+              setUpdatingRisk(false)
+            }
+          }}
+        />
+      ) : (
+        <p className="text-sm text-muted-foreground">Risk configuration is unavailable. Verify backend risk endpoints.</p>
+      )}
+    </DetailDrawer>
+
+    <DetailDrawer
+      open={blocklistDrawerOpen}
+      onOpenChange={setBlocklistDrawerOpen}
+      title="Active blocklist"
+      description="Blocked IPs and user IDs."
+      widthClassName="sm:max-w-lg"
+    >
+      <ActiveBlocklist 
+        entries={paginatedBlocklist} 
+        page={blocklistPage}
+        total={blocklist.length}
+        limit={blocklistLimit}
+        onPageChange={setBlocklistPage}
+        onAddEntry={canWrite ? addBlockEntry : undefined}
+        onRemoveEntry={canWrite ? removeBlockEntry : undefined}
+      />
+    </DetailDrawer>
+    </>
   )
 }

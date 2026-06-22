@@ -2,7 +2,9 @@
 
 import { ComplianceReport, ReportType } from './types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { OpsDataTable, type OpsColumn } from '@/components/enterprise/OpsDataTable';
+import { OpsTableCell } from '@/components/enterprise/OpsTableCell';
+import { useMemo } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { FileText, Download, Calendar, User, BarChart3, Clock, Plus, ChevronRight } from 'lucide-react';
@@ -14,11 +16,102 @@ interface ComplianceReportsProps {
   onDownload: (id: string) => void;
 }
 
+function statusBadge(status: string) {
+  const styles: Record<string, string> = {
+    draft: "bg-muted text-muted-foreground border-transparent",
+    generated: "bg-secondary/10 text-secondary border-secondary/20",
+    submitted: "bg-primary/10 text-primary border-primary/20",
+    archived: "bg-zinc-500/10 text-zinc-500 border-zinc-500/20",
+  };
+  return (
+    <Badge variant="outline" className={`font-semibold capitalize text-[10px] whitespace-nowrap ${styles[status]}`}>
+      {status}
+    </Badge>
+  );
+}
+
 export const ComplianceReports: React.FC<ComplianceReportsProps> = ({
   reports,
   onGenerate,
   onDownload
 }) => {
+  const columns: OpsColumn<ComplianceReport>[] = useMemo(
+    () => [
+      {
+        id: 'title',
+        header: 'Report',
+        pin: 'left',
+        width: 200,
+        cell: (report) => (
+          <OpsTableCell className="text-sm font-semibold whitespace-nowrap" title={report.title}>
+            {report.title}
+          </OpsTableCell>
+        ),
+        exportValue: (r) => r.title,
+      },
+      {
+        id: 'period',
+        header: 'Period',
+        width: 150,
+        cell: (report) => (
+          <OpsTableCell mono className="text-[11px] whitespace-nowrap">
+            {format(new Date(report.period.start), 'MMM d')} – {format(new Date(report.period.end), 'MMM d, yy')}
+          </OpsTableCell>
+        ),
+        exportValue: (r) => `${r.period.start}-${r.period.end}`,
+      },
+      {
+        id: 'generated',
+        header: 'Generated',
+        width: 130,
+        cell: (report) => (
+          <OpsTableCell mono className="text-[11px] text-muted-foreground whitespace-nowrap">
+            {format(new Date(report.generatedAt), 'MMM d, HH:mm')}
+          </OpsTableCell>
+        ),
+        exportValue: (r) => r.generatedAt,
+      },
+      {
+        id: 'by',
+        header: 'By',
+        width: 100,
+        cell: (report) => (
+          <OpsTableCell className="text-xs whitespace-nowrap">{report.generatedBy}</OpsTableCell>
+        ),
+        exportValue: (r) => r.generatedBy,
+      },
+      {
+        id: 'status',
+        header: 'Status',
+        width: 100,
+        cell: (report) => statusBadge(report.status),
+        exportValue: (r) => r.status,
+      },
+      {
+        id: 'actions',
+        header: '',
+        width: 60,
+        pinRight: true,
+        cell: (report) =>
+          report.downloadUrl ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 w-7 p-0"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDownload(report.id);
+              }}
+            >
+              <Download className="h-3.5 w-3.5" />
+            </Button>
+          ) : (
+            <span className="text-muted-foreground">—</span>
+          ),
+      },
+    ],
+    [onDownload]
+  );
   const getReportTypeLabel = (type: ReportType) => {
     const labels: Record<ReportType, string> = {
       [ReportType.KYC_SUMMARY]: 'KYC Summary',
@@ -29,20 +122,6 @@ export const ComplianceReports: React.FC<ComplianceReportsProps> = ({
       [ReportType.COMPLIANCE_REVIEW]: 'Compliance Review',
     };
     return labels[type];
-  };
-
-  const getStatusBadge = (status: string) => {
-    const styles: Record<string, string> = {
-      draft: "bg-muted text-muted-foreground border-transparent",
-      generated: "bg-secondary/10 text-secondary border-secondary/20",
-      submitted: "bg-primary/10 text-primary border-primary/20",
-      archived: "bg-zinc-500/10 text-zinc-500 border-zinc-500/20",
-    };
-    return (
-      <Badge variant="outline" className={`font-semibold capitalize ${styles[status]}`}>
-        {status}
-      </Badge>
-    );
   };
 
   return (
@@ -99,71 +178,16 @@ export const ComplianceReports: React.FC<ComplianceReportsProps> = ({
             </Button>
           </div>
           
-          <div className="rounded-lg border border-border/40 overflow-hidden">
-            <Table>
-              <TableHeader className="bg-muted/30">
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="py-3 px-md">Report Title & Data</TableHead>
-                  <TableHead>Filing Period</TableHead>
-                  <TableHead>Entity/User</TableHead>
-                  <TableHead>Filing Status</TableHead>
-                  <TableHead className="text-right pr-md">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {reports.slice(0, 5).map((report) => (
-                  <TableRow key={report.id} className="group hover:bg-muted/10 transition-colors">
-                    <TableCell className="py-4 px-md">
-                      <div className="font-semibold text-sm group-hover:text-primary transition-colors">
-                        {report.title}
-                      </div>
-                      <div className="flex items-center gap-2 text-[10px] text-muted-foreground mt-1">
-                        <Clock className="h-3 w-3" />
-                        {format(new Date(report.generatedAt), 'MMM d, HH:mm')}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="text-xs font-mono bg-muted/50 px-2 py-1 rounded-md inline-flex items-center gap-2">
-                        <Calendar className="h-3 w-3" />
-                        {format(new Date(report.period.start), 'MMM d')} - {format(new Date(report.period.end), 'MMM d, yy')}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <div className="h-6 w-6 rounded-full bg-secondary/10 flex items-center justify-center">
-                           <User className="h-3 w-3 text-secondary" />
-                        </div>
-                        <span className="text-xs font-medium">{report.generatedBy}</span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="space-y-1">
-                        {getStatusBadge(report.status)}
-                        {report.metrics && (
-                          <div className="flex items-center gap-1 text-[10px] text-muted-foreground px-1">
-                            <BarChart3 className="h-3 w-3" />
-                            {Object.keys(report.metrics).length} Data Points
-                          </div>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right pr-md">
-                      {report.downloadUrl && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-8 w-8 p-0 hover:bg-primary/10 hover:text-primary"
-                          onClick={() => onDownload(report.id)}
-                        >
-                          <Download className="h-4 w-4" />
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <OpsDataTable
+            storageKey="compliance-reports-table"
+            columns={columns}
+            data={reports}
+            getRowKey={(r) => r.id}
+            pageSize={10}
+            defaultDense
+            exportFilename="compliance-reports"
+            emptyMessage="No reports generated for this period."
+          />
         </section>
 
         {reports.length === 0 && (

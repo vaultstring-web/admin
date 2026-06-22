@@ -17,9 +17,12 @@ import {
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { useTranslations } from 'next-intl';
+import { EmptyState } from '@/components/enterprise/EmptyState';
 
 interface NotificationListProps {
   notifications: Notification[];
+  onSelect?: (notification: Notification) => void;
   onMarkAsRead: (id: string) => void;
   onMarkAllAsRead: () => void;
   onDelete: (id: string) => void;
@@ -27,10 +30,12 @@ interface NotificationListProps {
 
 export const NotificationList: React.FC<NotificationListProps> = ({
   notifications,
+  onSelect,
   onMarkAsRead,
   onMarkAllAsRead,
   onDelete
 }) => {
+  const tEmpty = useTranslations('Empty');
   const [filter, setFilter] = useState<NotificationStatus | 'ALL'>('ALL');
   
   const filteredNotifications = notifications.filter(notification => 
@@ -57,15 +62,15 @@ export const NotificationList: React.FC<NotificationListProps> = ({
   };
 
   return (
-    <Card className="border-none shadow-sm bg-white dark:bg-slate-950 ring-1 ring-slate-100 dark:ring-slate-800 overflow-hidden">
-      <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between space-y-4 sm:space-y-0 pb-6 border-b border-slate-50 dark:border-slate-900">
+    <Card className="overflow-hidden border border-border bg-card shadow-sm">
+      <CardHeader className="flex flex-col items-start justify-between space-y-4 border-b border-border pb-4 sm:flex-row sm:items-center sm:space-y-0">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Bell className="h-4 w-4 text-emerald-600" />
-            <CardTitle className="text-lg font-black tracking-tight uppercase">Event Feed</CardTitle>
+            <Bell className="h-4 w-4 text-muted-foreground" />
+            <CardTitle className="text-base font-semibold tracking-tight">Notification feed</CardTitle>
           </div>
-          <CardDescription className="text-xs font-medium text-slate-500 italic">
-            {unreadCount > 0 ? `Awaiting review: ${unreadCount} priority signals` : 'System state synchronized. No pending alerts.'}
+          <CardDescription className="text-xs text-muted-foreground">
+            {unreadCount > 0 ? `${unreadCount} unread items require review` : tEmpty('noUnreadAlerts')}
           </CardDescription>
         </div>
         <div className="flex gap-2">
@@ -74,27 +79,26 @@ export const NotificationList: React.FC<NotificationListProps> = ({
               variant="outline" 
               size="sm" 
               onClick={onMarkAllAsRead}
-              className="h-8 text-[10px] font-black uppercase tracking-widest border-emerald-500/20 text-emerald-600 bg-emerald-50/50 hover:bg-emerald-500 hover:text-white transition-all"
+              className="h-8"
             >
-              <Check className="h-3 w-3 mr-2" strokeWidth={3} />
-              Acknowledge All
+              <Check className="mr-2 h-3 w-3" />
+              Mark all read
             </Button>
           )}
         </div>
       </CardHeader>
 
-      <CardContent className="pt-6">
-        {/* Filter Toolbar */}
-        <div className="flex p-1 bg-slate-100 dark:bg-slate-900 rounded-xl w-fit mb-8">
+      <CardContent className="pt-5">
+        <div className="mb-6 flex w-fit rounded-md border border-border bg-muted/30 p-1">
           {(['ALL', NotificationStatus.UNREAD, NotificationStatus.READ] as const).map((s) => (
             <button
               key={s}
               onClick={() => setFilter(s)}
               className={cn(
-                "px-4 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all",
+                "rounded-sm px-4 py-1.5 text-[11px] font-medium uppercase tracking-wide transition-colors",
                 filter === s 
-                  ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm" 
-                  : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+                  ? "bg-background text-foreground shadow-sm" 
+                  : "text-muted-foreground hover:text-foreground"
               )}
             >
               {s.replace('_', ' ')}
@@ -104,12 +108,12 @@ export const NotificationList: React.FC<NotificationListProps> = ({
 
         <div className="space-y-4">
           {filteredNotifications.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 text-center space-y-4">
-              <div className="p-4 bg-slate-50 dark:bg-slate-900 rounded-full ring-1 ring-slate-100 dark:ring-slate-800">
-                <Inbox className="h-8 w-8 text-slate-200 dark:text-slate-700" />
-              </div>
-              <p className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em]">Zero Signals Detected</p>
-            </div>
+            <EmptyState
+              icon={Inbox}
+              title={tEmpty('noNotifications')}
+              description="New alerts and system messages will appear here."
+              className="py-16"
+            />
           ) : (
             filteredNotifications.map((n) => {
               const config = getStatusConfig(n.type);
@@ -118,65 +122,79 @@ export const NotificationList: React.FC<NotificationListProps> = ({
               return (
                 <div
                   key={n.id}
+                  role={onSelect ? 'button' : undefined}
+                  tabIndex={onSelect ? 0 : undefined}
+                  onClick={() => onSelect?.(n)}
+                  onKeyDown={(e) => {
+                    if (onSelect && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault();
+                      onSelect(n);
+                    }
+                  }}
                   className={cn(
-                    "relative group p-4 rounded-2xl border transition-all duration-300",
+                    "group relative rounded-lg border p-4 transition-colors",
+                    onSelect && "cursor-pointer hover:border-primary/30",
                     isUnread 
-                      ? "bg-emerald-50/30 dark:bg-emerald-500/5 border-emerald-500/20 shadow-sm shadow-emerald-500/5"
-                      : "bg-transparent border-slate-100 dark:border-slate-800 opacity-80 hover:opacity-100"
+                      ? "border-emerald-500/20 bg-emerald-500/5"
+                      : "border-border bg-background"
                   )}
                 >
                   {isUnread && (
-                    <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-10 bg-emerald-500 rounded-r-full shadow-[0_0_8px_rgba(16,185,129,0.4)]" />
+                    <div className="absolute left-0 top-1/2 h-10 w-1 -translate-y-1/2 rounded-r-full bg-emerald-600" />
                   )}
                   
                   <div className="flex items-start gap-4">
-                    <div className={cn("p-2.5 rounded-xl shrink-0", config.bg)}>
+                    <div className={cn("shrink-0 rounded-md p-2.5", config.bg)}>
                       <config.icon className={cn("h-4 w-4", config.color)} />
                     </div>
                     
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2 mb-1">
-                        <h4 className="font-black text-[13px] tracking-tight text-slate-900 dark:text-slate-100 uppercase">
+                        <h4 className="text-sm font-semibold tracking-tight text-foreground">
                           {n.title}
                         </h4>
-                        <Badge variant="outline" className={cn("text-[9px] font-black tracking-widest uppercase border-transparent px-1.5 h-4", config.bg, config.color)}>
+                        <Badge variant="outline" className={cn("h-4 border-transparent px-1.5 text-[10px] font-medium uppercase tracking-wide", config.bg, config.color)}>
                           {n.type}
                         </Badge>
                         {isUnread && (
-                          <div className="flex items-center gap-1.5 px-1.5 py-0.5 rounded-md bg-emerald-500 text-white text-[8px] font-black uppercase tracking-tighter animate-pulse">
-                            Live Signal
-                          </div>
+                          <Badge variant="secondary" className="h-4 bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">Unread</Badge>
                         )}
                       </div>
                       
-                      <p className="text-xs font-medium text-slate-500 dark:text-slate-400 leading-relaxed mb-3 max-w-2xl">
+                      <p className="mb-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
                         {n.message}
                       </p>
                       
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-50 dark:border-slate-900">
-                        <span className="text-[10px] font-bold text-slate-400 font-mono flex items-center gap-1.5 uppercase tracking-tighter">
-                          <CheckCircle2 size={10} className="text-emerald-500" />
+                      <div className="flex items-center justify-between border-t border-border pt-2">
+                        <span className="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+                          <CheckCircle2 size={10} className="text-emerald-600 dark:text-emerald-400" />
                           {format(new Date(n.timestamp), 'dd MMM HH:mm:ss')}
                         </span>
                         
-                        <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                           {isUnread && (
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="h-7 text-[10px] font-black uppercase text-slate-500"
-                              onClick={() => onMarkAsRead(n.id)}
+                              className="h-7 text-[11px]"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onMarkAsRead(n.id);
+                              }}
                             >
-                              Archive
+                              Mark read
                             </Button>
                           )}
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="h-7 text-[10px] font-black uppercase text-slate-400 hover:text-rose-500 hover:bg-rose-50"
-                            onClick={() => onDelete(n.id)}
+                              className="h-7 text-[11px] text-muted-foreground hover:text-destructive hover:bg-destructive/5"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDelete(n.id);
+                            }}
                           >
-                            Dismiss
+                              Archive
                           </Button>
                         </div>
                       </div>

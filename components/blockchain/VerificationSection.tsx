@@ -44,10 +44,10 @@ export const VerificationSection: React.FC = () => {
             <ShieldCheck className="h-5 w-5 text-emerald-600" />
           </div>
           <div>
-            <CardTitle className="text-lg font-black tracking-tight uppercase">
+            <CardTitle className="text-lg font-semibold tracking-tight whitespace-normal">
               Integrity Audit Terminal
             </CardTitle>
-            <CardDescription className="text-xs font-medium text-slate-500">
+            <CardDescription className="mt-1 max-w-prose text-sm font-normal text-slate-500 whitespace-normal">
               Execute cross-reference validation between local state and immutable ledger records.
             </CardDescription>
           </div>
@@ -60,7 +60,7 @@ export const VerificationSection: React.FC = () => {
             <div className="flex items-center justify-between px-1">
               <Label
                 htmlFor="on-chain-hash"
-                className="text-[10px] font-black uppercase tracking-widest text-slate-400"
+                className="text-xs font-medium text-muted-foreground text-slate-400"
               >
                 On-Chain State Hash
               </Label>
@@ -88,7 +88,7 @@ export const VerificationSection: React.FC = () => {
             <div className="flex items-center justify-between px-1">
               <Label
                 htmlFor="ref-hash"
-                className="text-[10px] font-black uppercase tracking-widest text-slate-400"
+                className="text-xs font-medium text-muted-foreground text-slate-400"
               >
                 System Reference
               </Label>
@@ -117,7 +117,7 @@ export const VerificationSection: React.FC = () => {
           <Button
             onClick={handleVerify}
             disabled={verifying || !onChain.trim() || !refHash.trim()}
-            className="flex-1 h-12 bg-emerald-600 hover:bg-emerald-700 text-white font-black uppercase tracking-widest text-xs shadow-lg shadow-emerald-600/20 transition-all"
+            className="flex-1 h-12 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold uppercase tracking-widest text-xs shadow-lg shadow-emerald-600/20 transition-all"
           >
             {verifying ? (
               <>
@@ -136,7 +136,7 @@ export const VerificationSection: React.FC = () => {
             variant="outline"
             onClick={handleReset}
             disabled={verifying}
-            className="h-12 px-8 font-black uppercase tracking-widest text-xs border-slate-200 dark:border-slate-800"
+            className="h-12 px-8 font-semibold uppercase tracking-widest text-xs border-slate-200 dark:border-slate-800"
           >
             Clear Buffer
           </Button>
@@ -169,7 +169,7 @@ export const VerificationSection: React.FC = () => {
               <div>
                 <AlertTitle
                   className={cn(
-                    'text-sm font-black uppercase tracking-tight mb-1',
+                    'text-sm font-semibold uppercase tracking-tight mb-1',
                     result === 'MATCH'
                       ? 'text-emerald-800 dark:text-emerald-400'
                       : 'text-rose-800 dark:text-rose-400',
@@ -269,49 +269,49 @@ export const VerificationProtocolPanel: React.FC = () => {
   };
 
   return (
-    <Card className="border border-emerald-100 bg-gradient-to-b from-emerald-50/80 to-white shadow-sm">
+    <Card className="w-full border border-emerald-100 bg-gradient-to-b from-emerald-50/80 to-white shadow-sm">
       <CardHeader className="pb-4">
-        <div className="flex items-center gap-3">
-          <div className="bg-emerald-600/10 w-fit p-2 rounded-2xl">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+          <div className="shrink-0 rounded-2xl bg-emerald-600/10 p-2">
             <Cpu className="h-5 w-5 text-emerald-700" />
           </div>
-          <div>
-            <CardTitle className="text-base font-semibold tracking-tight">
+          <div className="min-w-0 flex-1">
+            <CardTitle className="text-base font-semibold tracking-tight whitespace-normal">
               Ledger Verification Protocol
             </CardTitle>
-            <CardDescription className="text-xs font-medium text-slate-500">
+            <CardDescription className="mt-1 max-w-prose text-sm font-normal text-slate-500 whitespace-normal">
               Run an on-demand hash-chain integrity check against a real wallet ledger.
             </CardDescription>
           </div>
         </div>
       </CardHeader>
-      <CardContent className="space-y-5">
-        <p className="text-xs leading-relaxed text-slate-600">
+      <CardContent className="flex flex-col gap-5">
+        <p className="max-w-prose text-sm leading-relaxed text-slate-600 whitespace-normal">
           This check walks the immutable ledger chain for a sample wallet and recomputes each hash
           to confirm that no historical entry has been tampered with.
         </p>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
           <Button
             disabled={loading}
             onClick={handleRunCheck}
-            className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black tracking-widest uppercase"
+            className="h-10 shrink-0 whitespace-nowrap bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-700"
           >
             {loading ? (
               <>
-                <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
                 Running verification...
               </>
             ) : (
               <>
-                <Shield className="h-4 w-4 mr-2" />
+                <Shield className="mr-2 h-4 w-4" />
                 Run ledger check
               </>
             )}
           </Button>
 
           {checkedWallet && (
-            <span className="text-[10px] font-mono text-slate-500 truncate max-w-xs">
+            <span className="min-w-0 text-xs font-mono text-slate-500 whitespace-normal break-all sm:max-w-md">
               Wallet: {checkedWallet}
             </span>
           )}
@@ -347,10 +347,10 @@ export const VerificationProtocolPanel: React.FC = () => {
                 {result === 'VALID' ? <Check className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
               </div>
               <div>
-                <AlertTitle className="text-xs font-black uppercase tracking-tight mb-1">
+                <AlertTitle className="text-xs font-semibold uppercase tracking-tight mb-1">
                   {result === 'VALID' ? 'Immutable chain verified' : 'Ledger integrity failure'}
                 </AlertTitle>
-                <AlertDescription className="text-[11px] text-slate-700/90">
+                <AlertDescription className="max-w-prose text-sm text-slate-700/90 whitespace-normal">
                   {result === 'VALID'
                     ? 'All historical ledger entries matched their expected hashes. The chain is intact for the sampled wallet.'
                     : 'A mismatch was detected while walking the hash chain. Investigate recent ledger writes or database mutations.'}
@@ -361,9 +361,9 @@ export const VerificationProtocolPanel: React.FC = () => {
         )}
 
         {entries.length > 0 && (
-          <div className="rounded-xl border border-emerald-100 overflow-hidden">
-            <div className="px-3 py-2 bg-white flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+          <div className="rounded-xl border border-emerald-100 dark:border-emerald-900/40 overflow-hidden">
+            <div className="px-3 py-2 bg-card flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground">
                 Hash linkage (last {entries.length})
               </span>
               <span className="text-[10px] font-mono text-slate-500">
@@ -374,11 +374,11 @@ export const VerificationProtocolPanel: React.FC = () => {
               <table className="min-w-full text-xs">
                 <thead className="bg-emerald-50/60">
                   <tr>
-                    <th className="px-3 py-2 text-left text-[10px] font-black uppercase tracking-wider">Time</th>
-                    <th className="px-3 py-2 text-left text-[10px] font-black uppercase tracking-wider">Type</th>
-                    <th className="px-3 py-2 text-right text-[10px] font-black uppercase tracking-wider">Amount</th>
-                    <th className="px-3 py-2 text-left text-[10px] font-black uppercase tracking-wider">Prev → Hash</th>
-                    <th className="px-3 py-2 text-right text-[10px] font-black uppercase tracking-wider">OK</th>
+                    <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground">Time</th>
+                    <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground">Type</th>
+                    <th className="px-3 py-2 text-right text-xs font-medium text-muted-foreground">Amount</th>
+                    <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground">Prev → Hash</th>
+                    <th className="px-3 py-2 text-right text-xs font-medium text-muted-foreground">OK</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -422,12 +422,12 @@ export const VerificationProtocolPanel: React.FC = () => {
           </div>
         )}
 
-        <div className="pt-4 mt-2 border-t border-emerald-100 flex items-center justify-between">
-          <span className="text-[10px] text-emerald-700/70 font-mono font-bold tracking-widest uppercase">
+        <div className="mt-2 flex flex-col gap-2 border-t border-emerald-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <span className="text-xs font-mono font-medium text-emerald-700/70 whitespace-normal">
             Ledger-Integrity-v1
           </span>
-          <div className="flex items-center gap-2 text-[10px] text-emerald-700/80">
-            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+          <div className="flex items-center gap-2 text-xs text-emerald-700/80 whitespace-nowrap">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 animate-pulse" />
             On-demand consistency check
           </div>
         </div>

@@ -3,12 +3,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MonitoringLayout } from '@/components/monitoring/MonitoringLayout';
 import { DetailDrawer } from '@/components/monitoring/DetailDrawer';
+import { RecordDetailPanel } from '@/components/monitoring/RecordDetailPanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { getCases, getCaseEvents, updateCase, type Case, type CasesFilters, type CaseEvent } from '@/lib/api';
+import { DataTableToolbar } from '@/components/enterprise/DataTableToolbar';
+import { EnterpriseListShell } from '@/components/enterprise/EnterpriseListShell';
+import { StatusChip } from '@/components/enterprise/StatusChip';
+import { EmptyState } from '@/components/enterprise/EmptyState';
+import { OpsDataTable, type OpsColumn } from '@/components/enterprise/OpsDataTable';
+import { FolderOpen } from 'lucide-react';
+import { OpsTableCell } from '@/components/enterprise/OpsTableCell';
+import { UserIdentityCell } from '@/components/audit/UserIdentityCell';
 
 export default function CasesPage() {
   const [items, setItems] = useState<Case[]>([]);
@@ -31,6 +38,98 @@ export default function CasesPage() {
   const [selected, setSelected] = useState<Case | null>(null);
   const [events, setEvents] = useState<CaseEvent[]>([]);
   const [eventsTotal, setEventsTotal] = useState(0);
+
+  const statusTone = (value: string) => {
+    if (value === 'resolved' || value === 'false_positive') return 'success' as const;
+    if (value === 'investigating') return 'warning' as const;
+    if (value === 'open') return 'danger' as const;
+    return 'neutral' as const;
+  };
+
+  const caseColumns: OpsColumn<Case>[] = useMemo(
+    () => [
+      {
+        id: 'id',
+        header: 'Case',
+        pin: 'left',
+        width: 100,
+        cell: (c) => (
+          <OpsTableCell mono className="text-xs font-medium whitespace-nowrap">
+            {c.id.slice(0, 8)}…
+          </OpsTableCell>
+        ),
+        exportValue: (c) => c.id,
+      },
+      {
+        id: 'subject',
+        header: 'Subject',
+        width: 200,
+        cell: (c) =>
+          c.entity_type === 'user' ? (
+            <UserIdentityCell
+              compact
+              identity={{ userId: c.entity_id, customerId: c.entity_id }}
+            />
+          ) : (
+            <OpsTableCell className="text-xs whitespace-nowrap">
+              {c.entity_type}:{c.entity_id.slice(0, 8)}…
+            </OpsTableCell>
+          ),
+        exportValue: (c) => c.entity_id,
+      },
+      {
+        id: 'status',
+        header: 'Status',
+        width: 110,
+        cell: (c) => <StatusChip label={c.status} tone={statusTone(c.status)} />,
+        exportValue: (c) => c.status,
+      },
+      {
+        id: 'priority',
+        header: 'Priority',
+        width: 100,
+        cell: (c) => (
+          <StatusChip label={c.priority} tone={c.priority === 'critical' || c.priority === 'high' ? 'danger' : 'warning'} />
+        ),
+        exportValue: (c) => c.priority,
+      },
+      {
+        id: 'title',
+        header: 'Title',
+        width: 180,
+        cell: (c) => (
+          <OpsTableCell className="text-sm font-medium whitespace-nowrap" title={c.title}>
+            {c.title}
+          </OpsTableCell>
+        ),
+        exportValue: (c) => c.title,
+      },
+      {
+        id: 'assignee',
+        header: 'Assignee',
+        width: 120,
+        cell: (c) => (
+          <OpsTableCell className="text-xs text-muted-foreground whitespace-nowrap">
+            {c.assigned_to ? c.assigned_to.slice(0, 8) + '…' : 'Unassigned'}
+          </OpsTableCell>
+        ),
+        exportValue: (c) => c.assigned_to || '',
+      },
+      {
+        id: 'updated',
+        header: 'Updated',
+        pinRight: true,
+        width: 150,
+        cell: (c) => (
+          <OpsTableCell mono className="text-[11px] text-muted-foreground whitespace-nowrap">
+            {new Date(c.updated_at).toLocaleString()}
+          </OpsTableCell>
+        ),
+        exportValue: (c) => c.updated_at,
+      },
+    ],
+    []
+  );
 
   const fetchList = useCallback(async (pageParam: number = page) => {
     const offset = (pageParam - 1) * limit;
@@ -74,126 +173,109 @@ export default function CasesPage() {
     <>
       <MonitoringLayout
         title="Cases"
-        subtitle="Group suspicious activity into assignable investigations with a full timeline."
+        subtitle="Investigations with full timeline."
+        summary={
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div className="vs-stat-card px-3 py-2.5">
+              <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Total cases</p>
+              <p className="text-lg font-semibold tabular-nums">{total.toLocaleString()}</p>
+            </div>
+            <div className="vs-stat-card px-3 py-2.5">
+              <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Open on page</p>
+              <p className="text-lg font-semibold tabular-nums">{items.length}</p>
+            </div>
+            <div className="vs-stat-card px-3 py-2.5">
+              <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Page</p>
+              <p className="text-lg font-semibold tabular-nums">
+                {page} / {Math.max(1, Math.ceil(total / limit))}
+              </p>
+            </div>
+          </div>
+        }
         filters={
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Filters</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="space-y-2">
-                <Label htmlFor="caseSearch">Search</Label>
-                <Input
-                  id="caseSearch"
-                  value={q}
-                  onChange={(e) => {
-                    setQ(e.target.value);
-                    setPage(1);
-                  }}
-                  placeholder="title / description"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="caseStatus">Status</Label>
-                <Input
-                  id="caseStatus"
-                  value={status}
-                  onChange={(e) => {
-                    setStatus(e.target.value);
-                    setPage(1);
-                  }}
-                  placeholder="open / investigating / resolved"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="casePriority">Priority</Label>
-                <Input
-                  id="casePriority"
-                  value={priority}
-                  onChange={(e) => {
-                    setPriority(e.target.value);
-                    setPage(1);
-                  }}
-                  placeholder="low / medium / high / critical"
-                />
-              </div>
-              <Button variant="outline" onClick={() => fetchList(1)}>
-                Refresh
-              </Button>
-            </CardContent>
-          </Card>
+          <>
+            <Input
+              id="caseSearch"
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search title or description…"
+              className="h-8 w-[200px]"
+            />
+            <Input
+              id="caseStatus"
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Status"
+              className="h-8 w-[120px]"
+            />
+            <Input
+              id="casePriority"
+              value={priority}
+              onChange={(e) => {
+                setPriority(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Priority"
+              className="h-8 w-[120px]"
+            />
+            <Button variant="outline" size="sm" onClick={() => fetchList(1)}>
+              Refresh
+            </Button>
+          </>
         }
       >
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-base">Open investigations</CardTitle>
-            <div className="text-xs text-muted-foreground font-mono">
-              {items.length} / {total}
-            </div>
-          </CardHeader>
-          <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-sm">
-                <thead className="bg-muted/40">
-                  <tr>
-                    <th className="px-3 py-2 text-left text-[10px] font-black uppercase tracking-wider">Priority</th>
-                    <th className="px-3 py-2 text-left text-[10px] font-black uppercase tracking-wider">Status</th>
-                    <th className="px-3 py-2 text-left text-[10px] font-black uppercase tracking-wider">Title</th>
-                    <th className="px-3 py-2 text-left text-[10px] font-black uppercase tracking-wider">Entity</th>
-                    <th className="px-3 py-2 text-left text-[10px] font-black uppercase tracking-wider">Created</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="px-3 py-6 text-center text-xs text-muted-foreground">
-                        No cases found
-                      </td>
-                    </tr>
-                  ) : (
-                    items.map((c) => (
-                      <tr
-                        key={c.id}
-                        className="border-t hover:bg-muted/20 cursor-pointer"
-                        onClick={() => setSelected(c)}
-                      >
-                        <td className="px-3 py-2">
-                          <Badge variant="outline">{c.priority}</Badge>
-                        </td>
-                        <td className="px-3 py-2">
-                          <Badge variant="secondary">{c.status}</Badge>
-                        </td>
-                        <td className="px-3 py-2 font-medium">{c.title}</td>
-                        <td className="px-3 py-2 font-mono text-xs">
-                          {c.entity_type}:{c.entity_id}
-                        </td>
-                        <td className="px-3 py-2 text-xs text-muted-foreground">
-                          {new Date(c.created_at).toLocaleString()}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <div className="flex items-center justify-between p-3 text-xs text-muted-foreground">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-                Prev
-              </Button>
-              <span className="font-mono">
-                {page} / {Math.max(1, Math.ceil(total / limit))}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page * limit >= total}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+        <EnterpriseListShell
+          overview={[
+            { label: 'Loaded cases', value: `${items.length}/${total}` },
+            { label: 'Open', value: items.filter((item) => item.status === 'open').length },
+            { label: 'Investigating', value: items.filter((item) => item.status === 'investigating').length },
+            {
+              label: 'High priority',
+              value: items.filter((item) => item.priority === 'high' || item.priority === 'critical').length,
+            },
+          ]}
+          toolbar={
+            <DataTableToolbar
+              searchPlaceholder="Search title / entity / status..."
+              searchValue={q}
+              onSearchChange={(value) => {
+                setQ(value);
+                setPage(1);
+              }}
+              resultSummary={`Page ${page} • ${items.length} records`}
+            />
+          }
+          table={
+            items.length === 0 ? (
+              <EmptyState
+                icon={FolderOpen}
+                title="No cases found"
+                description="Adjust filters or create a new case from an entity."
+              />
+            ) : (
+              <OpsDataTable
+                storageKey="cases-list-table"
+                columns={caseColumns}
+                data={items}
+                getRowKey={(c) => c.id}
+                onRowClick={setSelected}
+                pageSize={limit}
+                page={page}
+                onPageChange={setPage}
+                totalRows={total}
+                exportFilename="cases"
+                defaultDense
+              />
+            )
+          }
+          footer={null}
+        />
       </MonitoringLayout>
 
       <DetailDrawer
@@ -204,81 +286,95 @@ export default function CasesPage() {
         widthClassName="sm:max-w-3xl"
       >
         {selected ? (
-          <div className="space-y-4">
-            <div className="flex items-center gap-2">
-              <Badge variant="outline">{selected.priority}</Badge>
-              <Badge variant="secondary">{selected.status}</Badge>
-            </div>
-
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={async () => {
-                  const res = await updateCase(selected.id, { status: 'investigating' });
-                  if (res.data) {
-                    setSelected(res.data);
-                    await fetchList(page);
-                    await fetchEvents(selected.id);
-                  }
-                }}
-              >
-                Mark investigating
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={async () => {
-                  const res = await updateCase(selected.id, { status: 'resolved' });
-                  if (res.data) {
-                    setSelected(res.data);
-                    await fetchList(page);
-                    await fetchEvents(selected.id);
-                  }
-                }}
-              >
-                Resolve
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={async () => {
-                  const res = await updateCase(selected.id, { status: 'false_positive' });
-                  if (res.data) {
-                    setSelected(res.data);
-                    await fetchList(page);
-                    await fetchEvents(selected.id);
-                  }
-                }}
-              >
-                False positive
-              </Button>
-            </div>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-xs">Timeline</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {events.length === 0 ? (
-                  <div className="text-xs text-muted-foreground">No events yet.</div>
-                ) : (
-                  events.map((e) => (
-                    <div key={e.id} className="border rounded-md p-2">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-mono">{e.event_type}</span>
-                        <span className="text-muted-foreground">{new Date(e.created_at).toLocaleString()}</span>
-                      </div>
-                      {e.message ? <div className="text-sm mt-1">{e.message}</div> : null}
-                    </div>
-                  ))
-                )}
-                <div className="text-[10px] text-muted-foreground">
-                  Showing {events.length} of {eventsTotal}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+          <RecordDetailPanel
+            badges={[
+              { label: selected.priority, variant: selected.priority === 'critical' ? 'destructive' : 'outline' },
+              { label: selected.status, variant: 'secondary' },
+            ]}
+            summary={selected.description || 'No case description.'}
+            fields={[
+              { label: 'Case ID', value: selected.id, mono: true, fullWidth: true },
+              { label: 'Entity type', value: selected.entity_type },
+              { label: 'Entity ID', value: selected.entity_id, mono: true },
+              { label: 'Assigned to', value: selected.assigned_to || 'Unassigned' },
+              { label: 'Created by', value: selected.created_by || '—' },
+              { label: 'Created', value: new Date(selected.created_at).toLocaleString() },
+              { label: 'Updated', value: new Date(selected.updated_at).toLocaleString() },
+              selected.resolved_at
+                ? { label: 'Resolved', value: new Date(selected.resolved_at).toLocaleString() }
+                : { label: 'Resolved', value: 'Open' },
+            ]}
+            sections={[
+              {
+                title: 'Case timeline',
+                children:
+                  events.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">No events yet.</p>
+                  ) : (
+                    <ul className="space-y-3">
+                      {events.map((e) => (
+                        <li key={e.id} className="border-l-2 border-border pl-3 text-sm">
+                          <p className="text-xs text-muted-foreground">{new Date(e.created_at).toLocaleString()}</p>
+                          <p className="font-mono text-xs">{e.event_type}</p>
+                          {e.message ? <p>{e.message}</p> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ),
+              },
+            ]}
+            footer={
+              <p className="text-[10px] text-muted-foreground">
+                Showing {events.length} of {eventsTotal} events
+              </p>
+            }
+            actions={
+              <>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={async () => {
+                    const res = await updateCase(selected.id, { status: 'investigating' });
+                    if (res.data) {
+                      setSelected(res.data);
+                      await fetchList(page);
+                      await fetchEvents(selected.id);
+                    }
+                  }}
+                >
+                  Mark investigating
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={async () => {
+                    const res = await updateCase(selected.id, { status: 'resolved' });
+                    if (res.data) {
+                      setSelected(res.data);
+                      await fetchList(page);
+                      await fetchEvents(selected.id);
+                    }
+                  }}
+                >
+                  Resolve
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    const res = await updateCase(selected.id, { status: 'false_positive' });
+                    if (res.data) {
+                      setSelected(res.data);
+                      await fetchList(page);
+                      await fetchEvents(selected.id);
+                    }
+                  }}
+                >
+                  False positive
+                </Button>
+              </>
+            }
+          />
         ) : null}
       </DetailDrawer>
     </>

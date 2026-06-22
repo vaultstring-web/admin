@@ -1,33 +1,48 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
 import { AlertCircle, ChevronRight, ArrowUpRight } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { getReconciliationSummary, type ReconciliationSummary } from '@/lib/api';
 
 export const ReconciliationOverview: React.FC = () => {
+  const [summary, setSummary] = useState<ReconciliationSummary | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    getReconciliationSummary()
+      .then((res) => {
+        if (active && !res.error) setSummary(res.data || null);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Matched = settlements completed today; unmatched = failed + still pending.
+  const completed = summary?.daily_settlement?.completed_today ?? 0;
+  const unmatchedCount =
+    (summary?.daily_settlement?.failed_today ?? 0) +
+    (summary?.daily_settlement?.pending_today ?? 0);
+
   const data = [
-    { name: 'Matched', value: 9820, color: '#10b981' }, // emerald-500
-    { name: 'Unmatched', value: 180, color: '#f43f5e' }, // rose-500
+    { name: 'Matched', value: completed, color: '#10b981' }, // emerald-500
+    { name: 'Unmatched', value: unmatchedCount, color: '#f43f5e' }, // rose-500
   ];
 
-  const recentDiscrepancies = [
-    { 
-      id: 'REC-0012', 
-      description: 'MTN MW mismatch: $450.00', 
-      type: 'warning' as const 
-    },
-    { 
-      id: 'REC-0015', 
-      description: 'ICBC duplicate entry check', 
-      type: 'info' as const 
-    },
-  ];
+  // Real discrepancies sourced from wallet ledger mismatches.
+  const recentDiscrepancies = (summary?.mismatch_samples || []).slice(0, 5).map((m) => ({
+    id: m.wallet_id.slice(0, 8).toUpperCase(),
+    description: `${m.currency} mismatch: available ${m.available_balance} vs ledger ${m.ledger_balance} (Δ ${m.difference})`,
+    type: 'warning' as const,
+  }));
 
   const totalItems = data.reduce((sum, item) => sum + item.value, 0);
-  const matchPercentage = ((data[0].value / totalItems) * 100).toFixed(1);
+  const matchPercentage = totalItems > 0 ? ((data[0].value / totalItems) * 100).toFixed(1) : '100.0';
 
   return (
     <Card className="border-none shadow-sm bg-white dark:bg-slate-950 ring-1 ring-slate-100 dark:ring-slate-800">
@@ -72,7 +87,7 @@ export const ReconciliationOverview: React.FC = () => {
               </PieChart>
             </ResponsiveContainer>
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-              <span className="text-2xl font-black tracking-tighter text-slate-900 dark:text-slate-50">
+              <span className="text-2xl font-semibold tracking-tighter text-slate-900 dark:text-slate-50">
                 {matchPercentage}%
               </span>
               <span className="text-[9px] uppercase font-bold text-slate-400 tracking-widest">
@@ -99,7 +114,7 @@ export const ReconciliationOverview: React.FC = () => {
             </div>
             
             <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Total</span>
+              <span className="text-xs font-medium text-muted-foreground text-slate-400">Total</span>
               <span className="text-sm font-mono font-bold">{totalItems.toLocaleString()}</span>
             </div>
           </div>
@@ -108,13 +123,16 @@ export const ReconciliationOverview: React.FC = () => {
         {/* List Section */}
         <div className="space-y-3">
           <div className="flex items-center justify-between px-1">
-            <h3 className="text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-[0.15em]">
+            <h3 className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-[0.15em]">
               Recent Discrepancies
             </h3>
             <span className="h-1.5 w-1.5 rounded-full bg-rose-500 animate-pulse" />
           </div>
           
           <div className="space-y-2">
+            {recentDiscrepancies.length === 0 && (
+              <p className="text-xs text-muted-foreground px-1 py-2">No discrepancies detected.</p>
+            )}
             {recentDiscrepancies.map((item) => (
               <div 
                 key={item.id}

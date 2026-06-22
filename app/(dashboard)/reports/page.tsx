@@ -8,25 +8,39 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import {
   getSystemMetrics,
+  getSystemStats,
   getEarningsReport,
   getFeeMonitoring,
   getTreasuryWithdrawals,
+  getTransactionVolume,
+  getCompanyProfile,
   createTreasuryWithdrawal,
   approveTreasuryWithdrawal,
   rejectTreasuryWithdrawal,
   type SystemMetrics,
+  type SystemStats,
   type EarningsReport,
   type FeeMonitoringResponse,
   type TreasuryWithdrawal,
+  type TransactionVolume,
+  type CompanyProfileResponse,
 } from '@/lib/api';
+import { BusinessMetricsPanel } from '@/components/ops/BusinessMetricsPanel';
+import { WithdrawalQueue } from '@/components/treasury/WithdrawalQueue';
 import { useSession } from '@/hooks/useSession';
 import { downloadCsv } from '@/lib/csv';
+import { PageHeader } from '@/components/enterprise/PageHeader';
+import Link from 'next/link';
+import { ROUTES } from '@/lib/constants';
 
 export default function ReportsPage() {
   const { isAuthenticated, isLoading: sessionLoading } = useSession();
   const [refreshKey, setRefreshKey] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [metrics, setMetrics] = useState<SystemMetrics | null>(null);
+  const [opsStats, setOpsStats] = useState<SystemStats | null>(null);
+  const [volumeData, setVolumeData] = useState<TransactionVolume[]>([]);
+  const [companyProfile, setCompanyProfile] = useState<CompanyProfileResponse | null>(null);
   const [earnings, setEarnings] = useState<EarningsReport[]>([]);
   const [feeMonitoring, setFeeMonitoring] = useState<FeeMonitoringResponse | null>(null);
   const [withdrawals, setWithdrawals] = useState<TreasuryWithdrawal[]>([]);
@@ -48,15 +62,27 @@ export default function ReportsPage() {
       const endDate = new Date().toISOString().split('T')[0];
       const startDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 
-      const [metricsRes, earningsRes, feeMonitoringRes, withdrawalsRes] = await Promise.all([
+      const [metricsRes, statsRes, earningsRes, feeMonitoringRes, withdrawalsRes, volumeRes, profileRes] = await Promise.all([
         getSystemMetrics(),
+        getSystemStats(),
         getEarningsReport(startDate, endDate),
         getFeeMonitoring(),
         getTreasuryWithdrawals(50, 0),
+        getTransactionVolume(12),
+        getCompanyProfile(),
       ]);
 
       if (metricsRes.data) {
         setMetrics(metricsRes.data);
+      }
+      if (statsRes.data) {
+        setOpsStats(statsRes.data);
+      }
+      if (volumeRes.data) {
+        setVolumeData(volumeRes.data);
+      }
+      if (profileRes.data) {
+        setCompanyProfile(profileRes.data);
       }
 
       if (earningsRes.data?.reports) {
@@ -175,103 +201,73 @@ export default function ReportsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background p-4 md:p-8 animate-in fade-in duration-700">
-      <div className="max-w-7xl mx-auto space-y-10">
-        
-        {/* Header & Global Actions */}
-        <header className="flex items-center justify-between gap-4 pb-2">
-          <div className="flex items-center gap-6">
-            {/* Title & Badge Group */}
-            <div className="flex flex-col">
-               <div className="flex items-center gap-3">
-                <h1 className="text-2xl font-black tracking-tighter text-foreground uppercase">
-                  Analytics
-                </h1>
-                <ChevronRight className="h-4 w-4 text-muted-foreground/40" />
-                <Badge variant="outline" className="border-primary/20 bg-primary/5 text-primary text-[9px] font-black uppercase tracking-widest px-2 py-0 h-5">
-                  Live Insights
-                </Badge>
-              </div>
-              <p className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider mt-0.5">
-                Business Intelligence Dashboard <span className="mx-1 text-muted-foreground/30">•</span> v2.4.0
-              </p>
-            </div>
-
-            <Separator orientation="vertical" className="h-10 hidden lg:block" />
-
-            {/* Quick Summary (Visible on Desktop) */}
-            <div className="hidden lg:flex items-center gap-8">
-              <div className="flex flex-col">
-                <span className="text-[10px] font-bold text-muted-foreground/60 uppercase tracking-tighter">Backend Status</span>
-                <span className="text-xs font-bold text-brand-green flex items-center gap-1.5">
-                  <span className="h-1.5 w-1.5 rounded-full bg-brand-green animate-pulse" />
-                  Live
-                </span>
-              </div>
-              <div className="flex flex-col">
-                <span className="text-[10px] font-bold text-muted-foreground/60 uppercase tracking-tighter">Active Sync</span>
-                <span className="text-xs font-bold font-mono tracking-tight">
-                  {metrics?.last_updated ? new Date(metrics.last_updated).toLocaleTimeString() : "N/A"}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Action Group */}
-          <div className="flex items-center gap-3">
-            <Button
-              variant="outline"
-              onClick={handleRefresh}
-              disabled={isRefreshing}
-              className="rounded-xl h-10 px-4 border-border/60 font-bold gap-2 hover:bg-muted/50 transition-all text-xs"
-            >
+    <div className="flex-1 space-y-5 p-4 md:p-6">
+      <PageHeader
+        title="Analytics & reports"
+        description="Business intelligence · v2.4.0"
+        meta={
+          metrics?.last_updated ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              Synced {new Date(metrics.last_updated).toLocaleTimeString()}
+            </span>
+          ) : null
+        }
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isRefreshing} className="h-10 gap-2">
               <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-              {isRefreshing ? 'Syncing...' : 'Sync'}
+              {isRefreshing ? 'Syncing…' : 'Sync'}
             </Button>
-            <Button
-              onClick={handleExport}
-              disabled={earnings.length === 0}
-              className="rounded-xl h-10 px-5 bg-primary hover:bg-primary/90 shadow-lg shadow-primary/20 font-bold gap-2 text-xs"
-            >
+            <Button size="sm" onClick={handleExport} disabled={earnings.length === 0} className="h-10 gap-2">
               <FileDown className="h-3.5 w-3.5" />
               Export
             </Button>
-          </div>
-        </header>
+          </>
+        }
+      />
 
-        {/* Earnings Summary */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="rounded-2xl border border-border/50 bg-card p-5">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">Fee Earnings (30d)</p>
-            <p className="text-2xl font-black tracking-tight text-foreground mt-1">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="vs-stat-card">
+            <p className="text-xs text-muted-foreground">Fee earnings (30d)</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
               MK {(earningsTotal / 1_000_000).toFixed(2)}M
             </p>
           </div>
-          <div className="rounded-2xl border border-border/50 bg-card p-5">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">Avg Earnings / Transaction</p>
-            <p className="text-2xl font-black tracking-tight text-foreground mt-1">
+          <div className="vs-stat-card">
+            <p className="text-xs text-muted-foreground">Avg earnings / transaction</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
               MK {earningsAvg.toLocaleString(undefined, { maximumFractionDigits: 2 })}
             </p>
           </div>
-          <div className="rounded-2xl border border-border/50 bg-card p-5">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">Last Updated</p>
-            <p className="text-2xl font-black tracking-tight text-foreground mt-1">
+          <div className="vs-stat-card">
+            <p className="text-xs text-muted-foreground">Last updated</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
               {metrics?.last_updated ? new Date(metrics.last_updated).toLocaleString() : '—'}
             </p>
           </div>
         </div>
 
+        <div className="flex items-center justify-between rounded-xl border border-border/50 bg-muted/20 px-4 py-3 text-sm">
+          <p className="text-muted-foreground">
+            Treasury operations (withdrawals, company wallet) live on the dedicated treasury center.
+          </p>
+          <Button variant="outline" size="sm" asChild>
+            <Link href={ROUTES.TREASURY}>Open treasury</Link>
+          </Button>
+        </div>
+
         {/* Company earnings wallet (Treasury) */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="rounded-2xl border border-border/50 bg-card p-5">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70 mb-3">
-              Fee Earnings by Currency
+          <div className="vs-data-card p-5">
+            <p className="vs-section-title mb-3">
+              Fee earnings by currency
             </p>
             <div className="space-y-2">
               {(feeMonitoring?.earnings_by_currency || []).map((row) => (
                 <div key={row.currency} className="flex items-center justify-between text-sm">
                   <span className="font-semibold text-muted-foreground">{row.currency}</span>
-                  <span className="font-black text-foreground">
+                  <span className="font-semibold text-foreground">
                     {Number(row.total_fees || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
                   </span>
                 </div>
@@ -281,7 +277,7 @@ export default function ReportsPage() {
               )}
             </div>
           </div>
-          <div className="rounded-2xl border border-border/50 bg-card p-5">
+          <div className="vs-data-card p-5">
             <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70 mb-3">
               Company Earnings Wallet Balances (Treasury)
             </p>
@@ -289,7 +285,7 @@ export default function ReportsPage() {
               {(feeMonitoring?.treasury_wallets || []).map((w) => (
                 <div key={w.wallet_id} className="flex items-center justify-between text-sm">
                   <span className="font-semibold text-muted-foreground">{w.currency}</span>
-                  <span className="font-black text-foreground">
+                  <span className="font-semibold text-foreground">
                     {Number(w.available_balance || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
                   </span>
                 </div>
@@ -302,7 +298,7 @@ export default function ReportsPage() {
         </div>
 
         {/* Treasury Withdrawals */}
-        <div className="rounded-2xl border border-border/50 bg-card p-5 space-y-4">
+        <div className="vs-data-card p-5 space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">
@@ -312,7 +308,7 @@ export default function ReportsPage() {
                 Initiate and approve/reject treasury withdrawals with an auditable trail.
               </p>
             </div>
-            <Badge variant="outline" className="text-[9px] font-black uppercase tracking-widest">
+            <Badge variant="outline" className="text-xs font-medium text-muted-foreground">
               {withdrawalsLoading ? 'Syncing' : 'Live'}
             </Badge>
           </div>
@@ -370,65 +366,12 @@ export default function ReportsPage() {
           </div>
 
           <div className="border-t border-border/40 pt-4">
-            <div className="overflow-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-[10px] uppercase tracking-widest text-muted-foreground/70">
-                    <th className="py-2 pr-3">Reference</th>
-                    <th className="py-2 pr-3">Currency</th>
-                    <th className="py-2 pr-3">Amount</th>
-                    <th className="py-2 pr-3">Destination</th>
-                    <th className="py-2 pr-3">Status</th>
-                    <th className="py-2 pr-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {withdrawals.map((w) => (
-                    <tr key={w.id} className="border-t border-border/30">
-                      <td className="py-2 pr-3 font-mono text-xs">{w.reference}</td>
-                      <td className="py-2 pr-3 font-semibold">{w.currency}</td>
-                      <td className="py-2 pr-3 font-bold">{String(w.amount)}</td>
-                      <td className="py-2 pr-3 truncate max-w-[320px]">{w.destination}</td>
-                      <td className="py-2 pr-3">
-                        <Badge variant="outline" className="text-[9px] font-black uppercase tracking-widest">
-                          {w.status}
-                        </Badge>
-                      </td>
-                      <td className="py-2 pr-3 text-right">
-                        {String(w.status).toLowerCase() === 'pending' ? (
-                          <div className="flex items-center justify-end gap-2">
-                            <Button
-                              variant="outline"
-                              className="h-8 rounded-xl text-xs"
-                              onClick={() => reject(w.id)}
-                              disabled={withdrawalsLoading}
-                            >
-                              Reject
-                            </Button>
-                            <Button
-                              className="h-8 rounded-xl text-xs"
-                              onClick={() => approve(w.id)}
-                              disabled={withdrawalsLoading}
-                            >
-                              Approve
-                            </Button>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                  {withdrawals.length === 0 && (
-                    <tr>
-                      <td colSpan={6} className="py-6 text-xs text-muted-foreground">
-                        No withdrawals yet.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+            <WithdrawalQueue
+              withdrawals={withdrawals}
+              loading={withdrawalsLoading}
+              onApprove={approve}
+              onReject={reject}
+            />
           </div>
         </div>
 
@@ -472,7 +415,7 @@ export default function ReportsPage() {
               <div className="flex items-start justify-between relative z-10">
                 <div className="space-y-1">
                   <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">{stat.label}</p>
-                  <p className="text-2xl font-black tracking-tight text-foreground">{stat.value}</p>
+                  <p className="text-2xl font-semibold tracking-tight text-foreground">{stat.value}</p>
                   <p className="text-[11px] font-medium text-muted-foreground/60">{stat.sub}</p>
                 </div>
                 <div className={`p-2.5 rounded-xl ${stat.bg} ${stat.color} transition-transform group-hover:scale-110 duration-300`}>
@@ -483,6 +426,16 @@ export default function ReportsPage() {
               <div className="absolute -right-2 -bottom-2 h-16 w-16 bg-primary/5 rounded-full blur-2xl opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
           ))}
+        </div>
+
+        <div className="vs-data-card p-5">
+          <p className="vs-section-title mb-4">Operational business metrics</p>
+          <BusinessMetricsPanel
+            stats={opsStats}
+            earnings={earnings}
+            volumeData={volumeData}
+            companyProfile={companyProfile}
+          />
         </div>
 
         {/* Main Analytics Content Container */}
@@ -508,7 +461,6 @@ export default function ReportsPage() {
             )}
           </div>
         </main>
-      </div>
     </div>
   );
 }

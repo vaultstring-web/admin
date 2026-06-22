@@ -1,0 +1,58 @@
+{
+  "Sidebar": {
+    "footer": "VaultString Admin Console",
+    "groups": {
+      "overview": "Overview",
+      "operations": "Operations",
+      "riskOps": "Risk & compliance",
+      "usersAccounts": "Users & wallets",
+      "finance": "Money movement"
+    },
+    "items": {
+      "operationsDashboard": "Operations dashboard",
+      "notifications": "Notifications",
+      "operationsQueue": "Operations queue",
+      "reports": "Reports",
+      "securityCenter": "Security center",
+      "investigationCases": "Investigation cases",
+      "compliance": "Compliance",
+      "auditLog": "Audit log",
+      "allCustomers": "All customers",
+      "merchants": "Merchants",
+      "wallets": "Wallets",
+      "transactions": "Transactions",
+      "banking": "Banking",
+      "fxRates": "FX rates",
+      "blockchainLedger": "Blockchain ledger"
+    }
+  },
+  "Table": {
+    "actions": "Actions",
+    "status": "Status",
+    "viewReceipt": "View receipt",
+    "viewProof": "View proof",
+    "archive": "Archive",
+    "loading": "Loading…"
+  },
+  "Empty": {
+    "noEvents": "No events found.",
+    "noNotifications": "No notifications found",
+    "noUnreadAlerts": "No unread alerts.",
+    "noCustomers": "No customers found",
+    "noWallets": "No wallets found",
+    "noTransactions": "No transactions for this wallet",
+    "noCases": "No cases found",
+    "noAuditLogs": "No audit logs found.",
+    "noSecurityLogs": "No security logs recorded for this filter.",
+    "noActiveAlerts": "No active alerts",
+    "noPlatformActivity": "No recent platform activity recorded.",
+    "noProofData": "No proof data available.",
+    "noRates": "No rates available",
+    "noEventsYet": "No events yet.",
+    "noRelatedEvents": "No related events available from the loaded audit window."
+  },
+  "Drawer": {
+    "relatedActions": "Related actions",
+    "close": "Close"
+  }
+}

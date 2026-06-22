@@ -4,9 +4,10 @@ import { ReactNode } from "react";
 import { useSession } from "@/hooks/useSession";
 import { useAuth } from "@/contexts/AuthContext";
 
+/** Ensures an authenticated admin session — granular RBAC is handled per-route. */
 export function RequireAdminSession({ children }: { children: ReactNode }) {
   const { isLoading } = useSession(true);
-  const { can } = useAuth();
+  const { isAuthenticated } = useAuth();
 
   if (isLoading) {
     return (
@@ -16,14 +17,13 @@ export function RequireAdminSession({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!can("admin.read")) {
+  if (!isAuthenticated) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center text-sm text-muted-foreground">
-        You do not have permission to access this area.
+      <div className="flex min-h-[40vh] items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-primary" />
       </div>
     );
   }
 
   return <>{children}</>;
 }
-

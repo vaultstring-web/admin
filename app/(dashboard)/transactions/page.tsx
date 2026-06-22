@@ -9,7 +9,7 @@ import { FlagTransactionDialog } from '@/components/transactions/FlagTransaction
 import { ReverseTransactionDialog } from '@/components/transactions/ReverseTransactionDialog';
 import { TransactionStats } from '@/components/transactions/TransactionStats';
 import { type Transaction } from '@/components/transactions/types';
-import { assertApiOk, createCase, getTransactions, flagTransaction, reverseTransaction, type CasePriority, type Transaction as ApiTransaction } from '@/lib/api';
+import { assertApiOk, bulkFlagTransactions, createCase, getSystemStats, getTransactions, flagTransaction, reverseTransaction, reviewTransaction, type CasePriority, type SystemStats, type Transaction as ApiTransaction } from '@/lib/api';
 import { linkOrCreateCaseAndAppendNote } from '@/lib/caseLinking';
 import { useSession } from '@/hooks/useSession';
 import { toast } from "sonner";
@@ -69,6 +69,10 @@ export default function TransactionMonitoringPage() {
   const [casePriority, setCasePriority] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
   const [caseNote, setCaseNote] = useState('');
   const [creatingCase, setCreatingCase] = useState(false);
+  const [bulkFlagOpen, setBulkFlagOpen] = useState(false);
+  const [bulkFlagReason, setBulkFlagReason] = useState('');
+  const [bulkFlagTargets, setBulkFlagTargets] = useState<Transaction[]>([]);
+  const [bulkFlagging, setBulkFlagging] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
@@ -76,6 +80,7 @@ export default function TransactionMonitoringPage() {
   const [page, setPage] = useState(1);
   const [limit] = useState(50);
   const [total, setTotal] = useState(0);
+  const [systemStats, setSystemStats] = useState<SystemStats | null>(null);
 
   useEffect(() => setMounted(true), []);
 
@@ -97,10 +102,17 @@ export default function TransactionMonitoringPage() {
       setError(null);
       try {
         const offset = (page - 1) * limit;
-        const response = await getTransactions(limit, offset, {
-          status: filters.status !== 'all' ? filters.status : undefined,
-          currency: filters.currency !== 'all' ? filters.currency : undefined,
-        });
+        const [response, statsRes] = await Promise.all([
+          getTransactions(limit, offset, {
+            status: filters.status !== 'all' ? filters.status : undefined,
+            currency: filters.currency !== 'all' ? filters.currency : undefined,
+          }),
+          getSystemStats(),
+        ]);
+
+        if (statsRes.data) {
+          setSystemStats(statsRes.data);
+        }
 
         if (response.error) {
           throw new Error(response.error);
@@ -235,6 +247,23 @@ export default function TransactionMonitoringPage() {
     });
   }, [transactions, filters, flaggedOnly]);
 
+  const statsTotals = useMemo(() => {
+    const pageFlagged = filteredTransactions.filter((tx) => tx.flagged).length;
+    const pageCompleted = filteredTransactions.filter((tx) => tx.status === 'Completed').length;
+    const pagePending = filteredTransactions.filter((tx) => tx.status === 'Pending').length;
+    const pageVolume = filteredTransactions.reduce((sum, tx) => sum + tx.rawAmount, 0);
+    const pageFees = filteredTransactions.reduce((sum, tx) => sum + (tx.feeAmount || 0), 0);
+
+    return {
+      total: systemStats?.total_transactions ?? total,
+      flagged: systemStats?.flagged ?? pageFlagged,
+      completed: systemStats?.completed ?? pageCompleted,
+      pending: systemStats?.pending ?? pagePending,
+      volume: systemStats?.total_volume ?? pageVolume,
+      fees: systemStats?.total_fees ?? pageFees,
+    };
+  }, [filteredTransactions, systemStats, total]);
+
   const formatAmount = (amount: number) => {
     if (!mounted) return amount.toFixed(2);
     return amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -266,6 +295,36 @@ export default function TransactionMonitoringPage() {
       }
       setFlagOpen(false);
       setFlagReason('');
+    }
+  };
+
+  const handleBulkFlagConfirm = async () => {
+    if (!bulkFlagReason.trim() || bulkFlagTargets.length === 0) return;
+    setBulkFlagging(true);
+    try {
+      const res = await bulkFlagTransactions(
+        bulkFlagTargets.map((t) => t.id),
+        bulkFlagReason.trim()
+      );
+      const data = assertApiOk(res, 'Failed to bulk flag transactions');
+      const succeeded = new Set(data.succeeded || []);
+      setTransactions((prev) =>
+        prev.map((t) => (succeeded.has(t.id) ? { ...t, flagged: true } : t))
+      );
+      const failedCount = data.failed?.length ?? 0;
+      if (failedCount > 0) {
+        toast.warning(`Flagged ${data.count ?? succeeded.size}; ${failedCount} failed.`);
+      } else {
+        toast.success(`Flagged ${data.count ?? bulkFlagTargets.length} transaction(s).`);
+      }
+      setBulkFlagOpen(false);
+      setBulkFlagReason('');
+      setBulkFlagTargets([]);
+    } catch (err) {
+      console.error('Bulk flag failed:', err);
+      toast.error('Failed to bulk flag transactions');
+    } finally {
+      setBulkFlagging(false);
     }
   };
 
@@ -308,6 +367,21 @@ export default function TransactionMonitoringPage() {
       toast.error('Failed to create case');
     } finally {
       setCreatingCase(false);
+    }
+  };
+
+  const handleReview = async (action: 'approve' | 'reject') => {
+    if (!selectedTx) return;
+    const reason = action === 'reject' ? 'Rejected by admin operator' : 'Approved by admin operator';
+    try {
+      const res = await reviewTransaction(selectedTx.id, action, reason);
+      assertApiOk(res, `Failed to ${action} transaction`);
+      toast.success(`Transaction ${action}d.`);
+      setDrawerOpen(false);
+      setPage(1);
+    } catch (err) {
+      console.error('Review failed:', err);
+      toast.error(`Failed to ${action} transaction`);
     }
   };
 
@@ -410,8 +484,26 @@ export default function TransactionMonitoringPage() {
   return (
     <>
       <MonitoringLayout
-        title="Transaction Monitoring"
-        subtitle={`Monitor and review transactions for suspicious activity • ${total} total`}
+        breadcrumbs={[
+          { label: 'Admin', href: '/' },
+          { label: 'Transactions' },
+        ]}
+        title="Transaction monitoring"
+        subtitle={`${total.toLocaleString()} transactions — select a row to review.`}
+        summary={
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <TransactionStats totals={statsTotals} />
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0 self-start"
+              onClick={exportTransactionsCsv}
+              disabled={filteredTransactions.length === 0}
+            >
+              Export CSV
+            </Button>
+          </div>
+        }
         filters={
           <TransactionFilters
             search={filters.search}
@@ -460,17 +552,32 @@ export default function TransactionMonitoringPage() {
           />
         }
       >
-        <div className="flex items-center justify-between gap-2">
-          <TransactionStats transactions={filteredTransactions} />
-          <Button variant="outline" size="sm" onClick={exportTransactionsCsv} disabled={filteredTransactions.length === 0}>
-            Export CSV
-          </Button>
-        </div>
-
         <TransactionList
           transactions={filteredTransactions}
           onSelectTransaction={handleSelectTransaction}
           onFlagTransaction={handleFlagTransaction}
+          virtualized
+          onBulkFlag={(txs) => {
+            setBulkFlagTargets(txs);
+            setBulkFlagReason('');
+            setBulkFlagOpen(true);
+          }}
+          onBulkOpenCase={async (txs) => {
+            for (const tx of txs) {
+              try {
+                await createCase({
+                  title: `Transaction review: ${tx.reference ?? tx.id}`,
+                  description: `Bulk case from transaction ${tx.id}`,
+                  priority: 'medium',
+                  entity_type: 'transaction',
+                  entity_id: tx.id,
+                });
+              } catch {
+                // continue with remaining
+              }
+            }
+            toast.success(`Opened ${txs.length} case(s).`);
+          }}
           formatAmount={formatAmount}
         />
 
@@ -527,6 +634,8 @@ export default function TransactionMonitoringPage() {
             }}
             onReverse={handleOpenReverse}
             onInvestigate={handleOpenCreateCase}
+            onApprove={() => void handleReview('approve')}
+            onReject={() => void handleReview('reject')}
             formatAmount={formatAmount}
           />
         ) : (
@@ -555,6 +664,38 @@ export default function TransactionMonitoringPage() {
         onReverse={handleReverseConfirm}
         isReversing={reversing}
       />
+
+      <Dialog open={bulkFlagOpen} onOpenChange={setBulkFlagOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Bulk flag transactions</DialogTitle>
+            <DialogDescription>
+              Flag {bulkFlagTargets.length} selected transaction(s) for compliance review.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="bulkFlagReason">Reason</Label>
+              <Textarea
+                id="bulkFlagReason"
+                value={bulkFlagReason}
+                onChange={(e) => setBulkFlagReason(e.target.value)}
+                placeholder="Describe why these transactions need review..."
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setBulkFlagOpen(false)}>Cancel</Button>
+            <Button
+              variant="destructive"
+              onClick={handleBulkFlagConfirm}
+              disabled={bulkFlagging || !bulkFlagReason.trim()}
+            >
+              {bulkFlagging ? 'Flagging…' : `Flag ${bulkFlagTargets.length}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Case Creation Dialog */}
       <Dialog open={caseOpen} onOpenChange={setCaseOpen}>

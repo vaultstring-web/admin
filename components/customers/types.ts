@@ -20,6 +20,39 @@ export interface AuditLog {
   details?: string;
 }
 
+export interface TimelineEventView {
+  id: string;
+  category: string;
+  action: string;
+  title: string;
+  description: string;
+  timestamp: string;
+  actorId?: string;
+  actorEmail?: string;
+  actorName: string;
+  actorType?: string;
+  ipAddress?: string;
+  userAgent?: string;
+  deviceLabel?: string;
+  geo?: string;
+  requestId?: string;
+  traceHash?: string;
+  tracePrevHash?: string;
+  oldValues?: Record<string, unknown>;
+  newValues?: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
+}
+
+export type UserWorkspaceTab =
+  | 'overview'
+  | 'timeline'
+  | 'financial'
+  | 'wallets'
+  | 'documents'
+  | 'audit'
+  | 'notes'
+  | 'risk';
+
 export interface UserDevice {
   id: string;
   user_id: string;
@@ -51,6 +84,7 @@ export interface Customer {
     submittedAt: string;
   }[];
   auditLogs: AuditLog[];
+  timelineEvents?: TimelineEventView[];
   loginAttempts?: number;
   failedLoginAttempts?: number;
   lastLoginAt?: string;

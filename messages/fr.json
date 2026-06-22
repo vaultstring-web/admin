@@ -1,0 +1,58 @@
+{
+  "Sidebar": {
+    "footer": "VaultString Admin Console",
+    "groups": {
+      "overview": "Vue d’ensemble",
+      "operations": "Opérations",
+      "riskOps": "Risque et conformité",
+      "usersAccounts": "Utilisateurs et portefeuilles",
+      "finance": "Flux monétaires"
+    },
+    "items": {
+      "operationsDashboard": "Tableau de bord opérations",
+      "notifications": "Notifications",
+      "operationsQueue": "File d’opérations",
+      "reports": "Rapports",
+      "securityCenter": "Centre de sécurité",
+      "investigationCases": "Dossiers d’enquête",
+      "compliance": "Conformité",
+      "auditLog": "Journal d’audit",
+      "allCustomers": "Tous les clients",
+      "merchants": "Marchands",
+      "wallets": "Portefeuilles",
+      "transactions": "Transactions",
+      "banking": "Services bancaires",
+      "fxRates": "Taux de change",
+      "blockchainLedger": "Registre blockchain"
+    }
+  },
+  "Table": {
+    "actions": "Actions",
+    "status": "Status",
+    "viewReceipt": "View receipt",
+    "viewProof": "View proof",
+    "archive": "Archive",
+    "loading": "Loading…"
+  },
+  "Empty": {
+    "noEvents": "Aucun événement trouvé.",
+    "noNotifications": "No notifications found",
+    "noUnreadAlerts": "No unread alerts.",
+    "noCustomers": "Aucun client trouvé",
+    "noWallets": "Aucun portefeuille trouvé",
+    "noTransactions": "No transactions for this wallet",
+    "noCases": "No cases found",
+    "noAuditLogs": "No audit logs found.",
+    "noSecurityLogs": "No security logs recorded for this filter.",
+    "noActiveAlerts": "Aucune alerte active",
+    "noPlatformActivity": "No recent platform activity recorded.",
+    "noProofData": "No proof data available.",
+    "noRates": "No rates available",
+    "noEventsYet": "No events yet.",
+    "noRelatedEvents": "No related events available from the loaded audit window."
+  },
+  "Drawer": {
+    "relatedActions": "Related actions",
+    "close": "Close"
+  }
+}

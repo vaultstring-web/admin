@@ -11,12 +11,15 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { getSystemStatus, type ServiceStatus } from '@/lib/api';
+import { getSystemStatus, updateMaintenanceMode, type ServiceStatus } from '@/lib/api';
 import { useToast } from '@/components/ui/use-toast';
 
 export const ServiceStatusSettings = () => {
   const [services, setServices] = useState<ServiceStatus[]>([]);
   const [loading, setLoading] = useState(true);
+  const [maintenanceEnabled, setMaintenanceEnabled] = useState(false);
+  const [maintenanceMessage, setMaintenanceMessage] = useState('');
+  const [savingMaintenance, setSavingMaintenance] = useState(false);
   const { toast } = useToast();
 
   const fetchStatus = useCallback(async () => {
@@ -101,7 +104,7 @@ export const ServiceStatusSettings = () => {
           <div key={stat.label} className="bg-muted/20 border border-border/40 rounded-2xl p-4 flex items-center justify-between">
             <div>
               <p className="text-[10px] font-bold uppercase text-muted-foreground tracking-tight">{stat.label}</p>
-              <p className={`text-2xl font-black ${stat.color}`}>{stat.count}</p>
+              <p className={`text-2xl font-semibold ${stat.color}`}>{stat.count}</p>
             </div>
             <stat.icon className={`h-8 w-8 ${stat.color} opacity-20`} />
           </div>
@@ -131,7 +134,7 @@ export const ServiceStatusSettings = () => {
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
                     <h4 className="font-bold text-sm tracking-tight">{service.name}</h4>
-                    <Badge className={`border-none text-[9px] uppercase font-black px-1.5 py-0 ${getStatusStyles(service.status)}`}>
+                    <Badge className={`border-none text-[9px] uppercase font-semibold px-1.5 py-0 ${getStatusStyles(service.status)}`}>
                       {service.status}
                     </Badge>
                   </div>
@@ -152,10 +155,9 @@ export const ServiceStatusSettings = () => {
 
                 <div className="flex items-center gap-4 border-l border-border/60 pl-6">
                   <div className="text-right">
-                    <div className="text-[10px] font-bold uppercase text-muted-foreground">Enabled</div>
-                    <div className="text-xs font-medium italic text-muted-foreground">System bypass</div>
+                    <div className="text-[10px] font-bold uppercase text-muted-foreground">Latency</div>
+                    <div className="text-xs font-mono font-bold">{service.latency_ms}ms</div>
                   </div>
-                  <Switch checked={true} className="data-[state=checked]:bg-brand-blue" />
                 </div>
               </div>
             </div>
@@ -180,7 +182,7 @@ export const ServiceStatusSettings = () => {
               </p>
             </div>
             <div className="flex items-center gap-3 pt-2">
-              <Switch />
+              <Switch checked={maintenanceEnabled} onCheckedChange={setMaintenanceEnabled} />
               <Label className="text-xs font-bold uppercase tracking-widest text-amber-600">Activate Mode</Label>
             </div>
           </div>
@@ -190,10 +192,29 @@ export const ServiceStatusSettings = () => {
             <Textarea 
               placeholder="Enter details..." 
               className="resize-none border-none bg-transparent focus-visible:ring-0 text-sm leading-relaxed p-0 h-24"
-              defaultValue="We are currently upgrading our core ledger systems. Expected completion by 18:00 UTC. Payments will be queued and processed automatically afterward."
+              value={maintenanceMessage}
+              onChange={(e) => setMaintenanceMessage(e.target.value)}
             />
-            <div className="pt-2 flex justify-end">
-              <Button size="sm" variant="outline" className="text-[10px] font-bold uppercase border-amber-500/20 text-amber-600 hover:bg-amber-500/10">
+            <div className="pt-2 flex justify-end gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-[10px] font-bold uppercase border-amber-500/20 text-amber-600 hover:bg-amber-500/10"
+                disabled={savingMaintenance}
+                onClick={async () => {
+                  setSavingMaintenance(true);
+                  const res = await updateMaintenanceMode({
+                    enabled: maintenanceEnabled,
+                    message: maintenanceMessage,
+                  });
+                  setSavingMaintenance(false);
+                  if (res.error) {
+                    toast({ title: 'Error', description: res.error, variant: 'destructive' });
+                  } else {
+                    toast({ title: 'Maintenance updated', description: maintenanceEnabled ? 'Maintenance mode enabled' : 'Maintenance mode disabled' });
+                  }
+                }}
+              >
                 Update Broadcast
               </Button>
             </div>
@@ -207,12 +228,6 @@ export const ServiceStatusSettings = () => {
           <Clock className="h-3 w-3" />
           Last snapshot taken {services.length > 0 ? services[0].lastUpdated : 'N/A'}
         </p>
-        <div className="flex gap-3">
-          <Button variant="ghost" className="text-xs font-bold uppercase tracking-widest">Reset</Button>
-          <Button className="bg-brand-blue hover:bg-brand-blue/90 shadow-lg shadow-brand-blue/20 px-8 rounded-xl font-bold transition-all hover:scale-[1.02]">
-            Commit Status
-          </Button>
-        </div>
       </div>
     </div>
   );

@@ -12,6 +12,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   getBlockchainNetworks,
   getBlockchainTransactions,
+  getBlockchainStatus,
+  getVaultChainIntegrity,
+  verifyVaultChain,
+  type VaultChainIntegrity,
   getWalletAddresses,
   getWalletTransactions,
   addBlockchainNetwork,
@@ -19,6 +23,8 @@ import {
   deleteBlockchainNetwork,
   type BlockchainNetwork,
   type BlockchainTransaction,
+  type BlockchainStatus,
+  type VaultChainVerifyReport,
   type WalletAddress,
   type Transaction,
 } from '@/lib/api';
@@ -72,6 +78,9 @@ export default function BlockchainPage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [chainStatus, setChainStatus] = useState<BlockchainStatus | null>(null);
+  const [chainVerify, setChainVerify] = useState<VaultChainVerifyReport | null>(null);
+  const [chainIntegrity, setChainIntegrity] = useState<VaultChainIntegrity | null>(null);
 
   const fetchTransactions = useCallback(async () => {
     try {
@@ -147,6 +156,15 @@ export default function BlockchainPage() {
         await Promise.all([
           fetchTransactions(),
           fetchWallets(),
+          getBlockchainStatus().then(res => {
+            if (res.data) setChainStatus(res.data);
+          }),
+          getVaultChainIntegrity().then(res => {
+            if (res.data) setChainIntegrity(res.data);
+          }),
+          getVaultChainIntegrity().then(res => {
+            if (res.data) setChainIntegrity(res.data);
+          }),
           getBlockchainNetworks().then(res => {
             if (res.data?.networks) {
               setNetworks(res.data.networks);
@@ -284,7 +302,8 @@ export default function BlockchainPage() {
   const walletTxTotalPages = Math.ceil(walletTxTotal / walletTxLimit || 1);
 
   // Calculate current height from latest network or transaction
-  const currentHeight = networks[0]?.height || transactions[0]?.block_number || 0;
+  const currentHeight =
+    chainStatus?.block_height ?? networks[0]?.height ?? transactions[0]?.block_number ?? 0;
   
   const [mounted, setMounted] = useState(false);
 
@@ -339,11 +358,21 @@ export default function BlockchainPage() {
     );
   }
 
-  const networkStatus = networks[0]?.status === 'healthy' 
-    ? NetworkStatus.HEALTHY 
+  const networkStatus = chainStatus?.simulated
+    ? NetworkStatus.SIMULATED
+    : chainIntegrity?.status === 'halted' || chainStatus?.chain_halted
+    ? NetworkStatus.OFFLINE
+    : chainStatus?.mode === 'vaultchain'
+    ? (chainIntegrity?.status === 'secure' || (chainStatus?.chain_valid && chainIntegrity?.status !== 'degraded'))
+      ? NetworkStatus.HEALTHY
+      : NetworkStatus.DEGRADED
+    : chainStatus?.healthy
+    ? NetworkStatus.HEALTHY
     : networks[0]?.status === 'degraded'
     ? NetworkStatus.DEGRADED
     : NetworkStatus.OFFLINE;
+
+  const isSimulated = chainStatus?.simulated ?? true;
 
   return (
     <div className="p-6 space-y-8">
@@ -352,6 +381,8 @@ export default function BlockchainPage() {
         height={currentHeight}
         peerCount={networks[0]?.peer_count || 0}
         lastUpdate={getLastUpdateTime()}
+        chainStatus={chainStatus}
+        integrity={chainIntegrity}
       />
 
       <Tabs defaultValue="explorer" className="w-full space-y-6">
@@ -399,6 +430,7 @@ export default function BlockchainPage() {
               total={txTotal}
               limit={txLimit}
               onPageChange={setTxPage}
+              simulated={isSimulated}
             />
             <WalletTable
               wallets={wallets}
@@ -424,22 +456,22 @@ export default function BlockchainPage() {
                   <table className="min-w-full text-sm">
                     <thead className="bg-slate-50 dark:bg-slate-900">
                       <tr>
-                        <th className="px-3 py-2 text-left text-[10px] font-black uppercase tracking-wider">
+                        <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground">
                           Time
                         </th>
-                        <th className="px-3 py-2 text-left text-[10px] font-black uppercase tracking-wider">
+                        <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground">
                           Type
                         </th>
-                        <th className="px-3 py-2 text-left text-[10px] font-black uppercase tracking-wider">
+                        <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground">
                           Direction
                         </th>
-                        <th className="px-3 py-2 text-right text-[10px] font-black uppercase tracking-wider">
+                        <th className="px-3 py-2 text-right text-xs font-medium text-muted-foreground">
                           Amount
                         </th>
-                        <th className="px-3 py-2 text-left text-[10px] font-black uppercase tracking-wider">
+                        <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground">
                           Status
                         </th>
-                        <th className="px-3 py-2 text-left text-[10px] font-black uppercase tracking-wider">
+                        <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground">
                           Reference
                         </th>
                       </tr>
@@ -548,13 +580,41 @@ export default function BlockchainPage() {
         </TabsContent>
 
         <TabsContent value="integrity" className="space-y-8">
-          <div className="max-w-5xl">
+          <div className="max-w-5xl space-y-6">
+            {chainStatus?.mode === 'vaultchain' && (
+              <div className="p-4 rounded-lg border border-violet-200 bg-violet-50/50 dark:bg-violet-950/30 dark:border-violet-800">
+                <p className="text-sm font-semibold text-violet-900 dark:text-violet-200 mb-2">
+                  VaultChain integrity
+                </p>
+                <button
+                  type="button"
+                  className="text-xs font-medium px-3 py-1.5 rounded-md bg-violet-600 text-white hover:bg-violet-700"
+                  onClick={async () => {
+                    const [verifyRes, integrityRes] = await Promise.all([
+                      verifyVaultChain(),
+                      getVaultChainIntegrity(),
+                    ]);
+                    if (verifyRes.data) setChainVerify(verifyRes.data);
+                    if (integrityRes.data) setChainIntegrity(integrityRes.data);
+                  }}
+                >
+                  Verify hash chain
+                </button>
+                {chainVerify && (
+                  <p className="mt-3 text-xs font-mono text-slate-700 dark:text-slate-300">
+                    {chainVerify.valid ? 'VALID' : 'INVALID'} — height {chainVerify.head_height},{' '}
+                    blocks {chainVerify.block_count}
+                    {chainVerify.error ? ` — ${chainVerify.error}` : ''}
+                  </p>
+                )}
+              </div>
+            )}
             <VerificationSection />
           </div>
         </TabsContent>
 
         <TabsContent value="protocol" className="space-y-8">
-          <div className="max-w-3xl">
+          <div className="w-full max-w-4xl">
             <VerificationProtocolPanel />
           </div>
         </TabsContent>

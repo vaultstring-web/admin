@@ -26,11 +26,11 @@ export function DetailDrawer({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className={width}>
-        <SheetHeader>
-          <SheetTitle>{title}</SheetTitle>
+        <SheetHeader className="border-b border-border pb-4">
+          <SheetTitle className="text-lg">{title}</SheetTitle>
           {description && <SheetDescription>{description}</SheetDescription>}
         </SheetHeader>
-        <div className="px-4 pb-6 overflow-y-auto overflow-x-hidden">{children}</div>
+        <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-4">{children}</div>
       </SheetContent>
     </Sheet>
   );

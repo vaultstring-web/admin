@@ -48,7 +48,7 @@ export const SearchSection: React.FC<SearchSectionProps> = ({
     const s = status.toLowerCase();
     if (s === 'success' || s === 'valid') {
       return (
-        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-tight bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 dark:text-emerald-400">
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-tight bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 dark:text-emerald-400">
           <CheckCircle2 size={12} strokeWidth={3} />
           {status}
         </div>
@@ -56,14 +56,14 @@ export const SearchSection: React.FC<SearchSectionProps> = ({
     }
     if (s === 'pending' || s === 'processing') {
       return (
-        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-tight bg-amber-500/10 text-amber-600 border border-amber-500/20 dark:text-amber-400">
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-tight bg-amber-500/10 text-amber-600 border border-amber-500/20 dark:text-amber-400">
           <AlertCircle size={12} strokeWidth={3} />
           {status}
         </div>
       );
     }
     return (
-      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-tight bg-rose-500/10 text-rose-600 border border-rose-500/20 dark:text-rose-400">
+      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-tight bg-rose-500/10 text-rose-600 border border-rose-500/20 dark:text-rose-400">
         <XCircle size={12} strokeWidth={3} />
         {status}
       </div>
@@ -77,7 +77,7 @@ export const SearchSection: React.FC<SearchSectionProps> = ({
           <div className="p-2 bg-emerald-500/10 rounded-lg">
             <Hash className="h-4 w-4 text-emerald-600" />
           </div>
-          <CardTitle className="text-lg font-black tracking-tight uppercase">Transaction Lookup</CardTitle>
+          <CardTitle className="text-lg font-semibold tracking-tight uppercase">Transaction Lookup</CardTitle>
         </div>
         <CardDescription className="text-xs font-medium text-slate-500">
           Query the immutable ledger via Transaction Hash or Block Sequence Number.
@@ -100,7 +100,7 @@ export const SearchSection: React.FC<SearchSectionProps> = ({
           <Button 
             type="submit" 
             disabled={!query.trim() || isLoading}
-            className="h-11 px-8 bg-emerald-600 hover:bg-emerald-700 text-white font-black uppercase tracking-widest text-[11px] shadow-lg shadow-emerald-600/20 transition-all active:scale-95"
+            className="h-11 px-8 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold uppercase tracking-widest text-[11px] shadow-lg shadow-emerald-600/20 transition-all"
           >
             {isLoading ? 'Decrypting...' : 'Find Record'}
           </Button>
@@ -109,7 +109,7 @@ export const SearchSection: React.FC<SearchSectionProps> = ({
         {error && (
           <Alert variant="destructive" className="bg-rose-500/5 border-rose-500/20 text-rose-600 dark:text-rose-400 rounded-xl">
             <AlertCircle className="h-4 w-4" />
-            <AlertTitle className="text-xs font-black uppercase tracking-tight">Search Failed</AlertTitle>
+            <AlertTitle className="text-xs font-semibold uppercase tracking-tight">Search Failed</AlertTitle>
             <AlertDescription className="text-xs font-medium">{error}</AlertDescription>
           </Alert>
         )}
@@ -130,7 +130,7 @@ export const SearchSection: React.FC<SearchSectionProps> = ({
             {result.payload && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between px-1">
-                  <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400">Verified Payload Data</h4>
+                  <h4 className="text-xs font-medium text-muted-foreground text-slate-400">Verified Payload Data</h4>
                   <Badge variant="outline" className="text-[9px] border-slate-200 dark:border-slate-800 font-mono">JSON_OBJECT</Badge>
                 </div>
                 <div className="relative rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-900/30 overflow-hidden">
@@ -160,7 +160,7 @@ const DetailItem = ({ icon: Icon, label, value, isMono, isCustom }: DetailItemPr
   <div className="p-4 rounded-xl border border-slate-50 dark:border-slate-900 bg-slate-50/50 dark:bg-slate-900/50 group hover:border-emerald-500/20 transition-all">
     <div className="flex items-center gap-2 mb-2">
       <Icon size={12} className="text-slate-400 group-hover:text-emerald-500 transition-colors" />
-      <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">{label}</span>
+      <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest">{label}</span>
     </div>
     {isCustom ? (
       <div className="pt-0.5">{value}</div>

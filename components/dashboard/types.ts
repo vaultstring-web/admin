@@ -59,5 +59,10 @@ export interface DashboardData {
   health: HealthMetrics;
   forex: ForexRate;
   alerts: Alert[];
+  workQueue?: {
+    pendingApprovals: number;
+    flaggedTransactions: number;
+    pendingKyc: number;
+  };
   lastRefresh: string;
 }

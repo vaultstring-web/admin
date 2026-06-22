@@ -23,7 +23,7 @@ export const NotificationStats: React.FC<NotificationStatsProps> = ({ notificati
   };
 
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+    <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
       <StatCard 
         label="Total Events" 
         value={stats.total} 
@@ -32,7 +32,7 @@ export const NotificationStats: React.FC<NotificationStatsProps> = ({ notificati
       />
       
       <StatCard 
-        label="Unread Signals" 
+        label="Unread alerts"
         value={stats.unread} 
         icon={Bell} 
         color="emerald" 
@@ -40,7 +40,7 @@ export const NotificationStats: React.FC<NotificationStatsProps> = ({ notificati
       />
 
       <StatCard 
-        label="Daily Throughput" 
+        label="Received today"
         value={stats.today} 
         icon={CheckCircle2} 
         color="blue" 
@@ -55,7 +55,7 @@ export const NotificationStats: React.FC<NotificationStatsProps> = ({ notificati
       />
 
       <StatCard 
-        label="Critical Errors" 
+        label="Errors" 
         value={stats.errors} 
         icon={AlertCircle} 
         color="rose" 
@@ -86,21 +86,18 @@ const StatCard = ({ label, value, icon: Icon, color, pulse, isWarning, isCritica
 
   return (
     <Card className={cn(
-      "border-none shadow-sm ring-1 transition-all duration-300 overflow-hidden bg-white dark:bg-slate-950",
+      "overflow-hidden border border-border bg-card shadow-sm",
       themes[color],
-      (isCritical || isWarning) && "ring-opacity-50 shadow-lg shadow-current/5"
+      (isCritical || isWarning) && "ring-1 ring-current/20"
     )}>
-      <CardContent className="p-4 relative">
-        {/* Background Decorative Icon */}
-        <Icon className="absolute -right-2 -bottom-2 h-16 w-16 opacity-[0.03] dark:opacity-[0.05] rotate-12" />
-        
+      <CardContent className="relative p-4">
         <div className="flex flex-col space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-black uppercase tracking-[0.15em] opacity-70">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.08em] opacity-80">
               {label}
             </span>
             <div className={cn(
-              "p-1.5 rounded-lg",
+              "rounded-md p-1.5",
               themes[color]
             )}>
               <Icon className="h-3.5 w-3.5" />
@@ -108,7 +105,7 @@ const StatCard = ({ label, value, icon: Icon, color, pulse, isWarning, isCritica
           </div>
 
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-black font-mono tracking-tighter tabular-nums">
+            <span className="font-mono text-2xl font-semibold tracking-tight tabular-nums">
               {value.toLocaleString()}
             </span>
             {pulse && (

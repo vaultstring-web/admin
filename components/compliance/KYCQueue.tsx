@@ -2,20 +2,14 @@
 
 import { KYCApplication, KYCStatus, RiskLevel } from './types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ShieldCheck, ArrowRight, UserCircle2 } from 'lucide-react';
 import { format } from 'date-fns';
-import { useState } from 'react';
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination"
+import { useMemo, useState } from 'react';
+import { OpsDataTable, type OpsColumn } from '@/components/enterprise/OpsDataTable';
+import { DataTableToolbar } from '@/components/enterprise/DataTableToolbar';
+import { EmptyState } from '@/components/enterprise/EmptyState';
 
 interface KYCQueueProps {
   applications: KYCApplication[];
@@ -64,17 +58,101 @@ export const KYCQueue: React.FC<KYCQueueProps> = ({
   };
 
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
   // const [showHistory, setShowHistory] = useState(false); // Lifted state up
   const limit = 5;
 
-  // When backend filtering is used, 'applications' is already filtered.
-  // However, we might want to ensure we don't show non-pending items if showHistory is false,
-  // just in case the parent passed mixed data. But if we trust the parent/backend:
-  const filteredApplications = applications;
+  const filteredApplications = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return applications;
+    return applications.filter(
+      (app) =>
+        app.customerName.toLowerCase().includes(q) ||
+        app.customerId.toLowerCase().includes(q) ||
+        app.email?.toLowerCase().includes(q)
+    );
+  }, [applications, search]);
 
   const total = filteredApplications.length;
-  const totalPages = Math.ceil(total / limit);
-  const paginatedApplications = filteredApplications.slice((page - 1) * limit, page * limit);
+
+  const columns: OpsColumn<KYCApplication>[] = useMemo(
+    () => [
+      {
+        id: 'customer',
+        header: 'Customer',
+        pin: 'left',
+        cell: (app) => (
+          <div>
+            <div className="font-semibold">{app.customerName}</div>
+            <div className="text-[11px] font-mono text-muted-foreground">ID: {app.customerId.slice(0, 8)}…</div>
+          </div>
+        ),
+        exportValue: (app) => app.customerName,
+      },
+      {
+        id: 'risk',
+        header: 'Risk',
+        cell: (app) => (
+          <div className="space-y-1">
+            {getRiskBadge(app.riskLevel)}
+            <div className="text-[10px] text-muted-foreground">Score: {app.riskScore}</div>
+          </div>
+        ),
+        exportValue: (app) => app.riskScore,
+      },
+      {
+        id: 'submitted',
+        header: 'Submitted',
+        cell: (app) => format(new Date(app.submittedAt), 'MMM dd HH:mm'),
+        exportValue: (app) => app.submittedAt,
+      },
+      {
+        id: 'agent',
+        header: 'Agent',
+        cell: (app) =>
+          app.assignedTo ? (
+            <span className="flex items-center gap-1 text-sm">
+              <UserCircle2 className="h-4 w-4" /> {app.assignedTo}
+            </span>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 text-xs"
+              onClick={(e) => {
+                e.stopPropagation();
+                onAssign(app.id, 'auto-assign');
+              }}
+            >
+              Claim
+            </Button>
+          ),
+      },
+      {
+        id: 'status',
+        header: 'Status',
+        cell: (app) => getStatusBadge(app.status),
+        exportValue: (app) => app.status,
+      },
+      {
+        id: 'actions',
+        header: 'Actions',
+        pinRight: true,
+        cell: (app) => (
+          <Button
+            size="sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              onReview(app.id);
+            }}
+          >
+            Review <ArrowRight className="ml-1 h-3.5 w-3.5" />
+          </Button>
+        ),
+      },
+    ],
+    [onAssign, onReview]
+  );
 
   return (
     <Card className="border-border/50 shadow-sm overflow-hidden">
@@ -104,92 +182,42 @@ export const KYCQueue: React.FC<KYCQueueProps> = ({
         </Button>
       </CardHeader>
 
-      <CardContent className="p-0">
-        <Table>
-          <TableHeader className="bg-muted/20">
-            <TableRow className="hover:bg-transparent">
-              <TableHead className="py-4 px-md">Customer</TableHead>
-              <TableHead>Risk Profile</TableHead>
-              <TableHead>Submission</TableHead>
-              <TableHead>Assigned Agent</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right pr-md">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {paginatedApplications.map((app) => (
-              <TableRow key={app.id} className="group transition-colors hover:bg-muted/10">
-                <TableCell className="py-4 px-md">
-                  <div className="flex items-center gap-3">
-                    <div className="h-9 w-9 rounded-full bg-secondary/10 flex items-center justify-center text-secondary font-bold text-xs">
-                      {app.customerName.charAt(0)}
-                    </div>
-                    <div>
-                      <div className="font-semibold text-foreground group-hover:text-primary transition-colors">
-                        {app.customerName}
-                      </div>
-                      <div className="text-[11px] text-muted-foreground font-mono uppercase">
-                        ID: {app.customerId.split('-')[0]}...
-                      </div>
-                    </div>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <div className="space-y-1.5">
-                    {getRiskBadge(app.riskLevel)}
-                    <div className="text-[10px] text-muted-foreground flex items-center gap-1">
-                      Score: <span className="font-bold text-foreground">{app.riskScore}</span>
-                    </div>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <div className="text-sm font-medium">{format(new Date(app.submittedAt), 'MMM dd')}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {format(new Date(app.submittedAt), 'HH:mm')}
-                  </div>
-                </TableCell>
-                <TableCell>
-                  {app.assignedTo ? (
-                    <div className="flex items-center gap-2 text-sm">
-                      <UserCircle2 className="h-4 w-4 text-muted-foreground" />
-                      {app.assignedTo}
-                    </div>
-                  ) : (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 text-xs text-secondary hover:bg-secondary/10"
-                      onClick={() => onAssign(app.id, 'auto-assign')}
-                    >
-                      Claim Task
-                    </Button>
-                  )}
-                </TableCell>
-                <TableCell>{getStatusBadge(app.status)}</TableCell>
-                <TableCell className="text-right pr-md">
-                  <Button 
-                    size="sm" 
-                    className="bg-brand-blue hover:bg-brand-blue/90 shadow-none px-4"
-                    onClick={() => onReview(app.id)}
-                  >
-                    Review <ArrowRight className="ml-2 h-3.5 w-3.5" />
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+      <CardContent className="space-y-4 p-4">
+        <DataTableToolbar
+          searchPlaceholder="Search customer name or ID…"
+          searchValue={search}
+          onSearchChange={(value) => {
+            setSearch(value);
+            setPage(1);
+          }}
+          resultSummary={`${filteredApplications.length} applications`}
+        />
+
+        {!isLoading && filteredApplications.length > 0 && (
+          <OpsDataTable
+            storageKey={`kyc-queue-table-${showHistory ? 'history' : 'queue'}`}
+            columns={columns}
+            data={filteredApplications}
+            getRowKey={(app) => app.id}
+            loading={isLoading}
+            pageSize={limit}
+            page={page}
+            onPageChange={setPage}
+            exportFilename="kyc-queue"
+            defaultDense
+          />
+        )}
 
         {filteredApplications.length === 0 && !isLoading && (
-          <div className="flex flex-col items-center justify-center py-20 text-center">
-            <div className="h-16 w-16 bg-primary/10 rounded-full flex items-center justify-center mb-4">
-              <ShieldCheck className="h-8 w-8 text-primary" />
-            </div>
-            <h3 className="font-semibold text-lg">Queue Cleared</h3>
-            <p className="text-muted-foreground max-w-62.5 mx-auto text-sm">
-              All compliance checks are up to date.
-            </p>
-          </div>
+          <EmptyState
+            icon={ShieldCheck}
+            title={search.trim() ? 'No matching applications' : 'Queue cleared'}
+            description={
+              search.trim()
+                ? 'Try a different search term.'
+                : 'All compliance checks are up to date.'
+            }
+          />
         )}
 
         {isLoading && (
@@ -199,43 +227,8 @@ export const KYCQueue: React.FC<KYCQueueProps> = ({
            </div>
         )}
 
-        {totalPages > 1 && (
-          <div className="p-4 border-t border-border/40 bg-muted/5">
-            <Pagination>
-              <PaginationContent>
-                <PaginationItem>
-                  <PaginationPrevious 
-                    href="#"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setPage((p) => Math.max(1, p - 1));
-                    }}
-                    className={page === 1 ? 'pointer-events-none opacity-50' : ''}
-                  />
-                </PaginationItem>
-                
-                <PaginationItem>
-                  <PaginationLink href="#" onClick={(e) => e.preventDefault()} isActive>
-                    {page}
-                  </PaginationLink>
-                </PaginationItem>
-                
-                <PaginationItem>
-                  <PaginationNext 
-                    href="#"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setPage((p) => Math.min(totalPages, p + 1));
-                    }}
-                    className={page === totalPages ? 'pointer-events-none opacity-50' : ''}
-                  />
-                </PaginationItem>
-              </PaginationContent>
-            </Pagination>
-            <div className="text-center text-xs text-muted-foreground mt-2">
-              Showing {(page - 1) * limit + 1}–{Math.min(page * limit, total)} of {total}
-            </div>
-          </div>
+        {!isLoading && filteredApplications.length > 0 && (
+          <p className="text-center text-xs text-muted-foreground mt-2">{total} application(s)</p>
         )}
       </CardContent>
     </Card>

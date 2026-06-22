@@ -1,0 +1,463 @@
+# Page snapshot
+
+```yaml
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - complementary [ref=e3]:
+      - link "VaultString" [ref=e5] [cursor=pointer]:
+        - /url: /
+        - img "VaultString" [ref=e7]
+      - navigation [ref=e8]:
+        - generic [ref=e9]:
+          - heading "Overview" [level=3] [ref=e10]
+          - link "Operations dashboard" [ref=e12] [cursor=pointer]:
+            - /url: /
+            - img [ref=e13]
+            - generic [ref=e18]: Operations dashboard
+        - generic [ref=e19]:
+          - heading "Operations" [level=3] [ref=e20]
+          - generic [ref=e21]:
+            - link "Notifications" [ref=e22] [cursor=pointer]:
+              - /url: /notifications
+              - img [ref=e23]
+              - generic [ref=e26]: Notifications
+            - link "Operations queue" [ref=e27] [cursor=pointer]:
+              - /url: /ops
+              - img [ref=e28]
+              - generic [ref=e31]: Operations queue
+            - link "Reports" [ref=e32] [cursor=pointer]:
+              - /url: /reports
+              - img [ref=e33]
+              - generic [ref=e35]: Reports
+            - link "Support tickets" [ref=e36] [cursor=pointer]:
+              - /url: /support
+              - img [ref=e37]
+              - generic [ref=e40]: Support tickets
+        - generic [ref=e41]:
+          - heading "Risk & compliance" [level=3] [ref=e42]
+          - generic [ref=e43]:
+            - link "Security center" [ref=e44] [cursor=pointer]:
+              - /url: /security
+              - img [ref=e45]
+              - generic [ref=e48]: Security center
+            - link "Investigation cases" [ref=e49] [cursor=pointer]:
+              - /url: /cases
+              - img [ref=e50]
+              - generic [ref=e52]: Investigation cases
+            - link "Dual approvals" [ref=e53] [cursor=pointer]:
+              - /url: /approvals
+              - img [ref=e54]
+              - generic [ref=e57]: Dual approvals
+            - link "Compliance" [ref=e58] [cursor=pointer]:
+              - /url: /compliance
+              - img [ref=e59]
+              - generic [ref=e63]: Compliance
+            - link "Activity monitor" [ref=e64] [cursor=pointer]:
+              - /url: /activity
+              - img [ref=e65]
+              - generic [ref=e69]: Activity monitor
+            - link "Audit log" [ref=e70] [cursor=pointer]:
+              - /url: /audit
+              - img [ref=e71]
+              - generic [ref=e75]: Audit log
+        - generic [ref=e76]:
+          - heading "Users & wallets" [level=3] [ref=e77]
+          - generic [ref=e78]:
+            - link "All customers" [ref=e79] [cursor=pointer]:
+              - /url: /users
+              - img [ref=e80]
+              - generic [ref=e85]: All customers
+            - link "Merchants" [ref=e86] [cursor=pointer]:
+              - /url: /merchants
+              - img [ref=e87]
+              - generic [ref=e92]: Merchants
+            - link "Wallets" [ref=e93] [cursor=pointer]:
+              - /url: /wallets
+              - img [ref=e94]
+              - generic [ref=e97]: Wallets
+        - generic [ref=e98]:
+          - heading "Money movement" [level=3] [ref=e99]
+          - generic [ref=e100]:
+            - link "Transactions" [ref=e101] [cursor=pointer]:
+              - /url: /transactions
+              - img [ref=e102]
+              - generic [ref=e105]: Transactions
+            - link "Treasury" [ref=e106] [cursor=pointer]:
+              - /url: /treasury
+              - img [ref=e107]
+              - generic [ref=e109]: Treasury
+            - link "Banking & settlements" [ref=e110] [cursor=pointer]:
+              - /url: /banking
+              - img [ref=e111]
+              - generic [ref=e115]: Banking & settlements
+            - link "FX rates" [ref=e116] [cursor=pointer]:
+              - /url: /forex
+              - img [ref=e117]
+              - generic [ref=e119]: FX rates
+            - link "Blockchain ledger" [ref=e120] [cursor=pointer]:
+              - /url: /blockchain
+              - img [ref=e121]
+              - generic [ref=e124]: Blockchain ledger
+      - paragraph [ref=e126]: VaultString Admin Console
+    - generic [ref=e127]:
+      - banner [ref=e128]:
+        - generic [ref=e129]:
+          - img [ref=e131]
+          - generic [ref=e133]:
+            - heading "Operations Console" [level=1] [ref=e134]
+            - paragraph [ref=e135]: admin
+        - generic [ref=e136]:
+          - generic [ref=e137]:
+            - img
+            - textbox "Global search" [ref=e138]:
+              - /placeholder: Search user email or tx ref…
+          - generic [ref=e139]:
+            - button "Toggle theme" [ref=e140]:
+              - img
+              - img
+              - generic [ref=e141]: Toggle theme
+            - button "Admin notifications" [ref=e142]:
+              - img
+              - generic [ref=e143]: "3"
+          - button "AU" [ref=e144]:
+            - generic [ref=e146]: AU
+      - main [ref=e147]:
+        - generic [ref=e148]:
+          - generic [ref=e150]:
+            - heading "Operations center" [level=1] [ref=e151]
+            - generic [ref=e152]: Money, operational health, and live user activity — built for scale.
+            - generic [ref=e153]: Last updated 2:24:35 PM
+          - generic [ref=e154]:
+            - heading "Business command" [level=2] [ref=e156]
+            - generic [ref=e157]:
+              - link "Revenue today MWK 0 Fees & commission" [ref=e158] [cursor=pointer]:
+                - /url: /treasury
+                - generic [ref=e159]:
+                  - paragraph [ref=e160]: Revenue today
+                  - img [ref=e161]
+                - paragraph [ref=e164]: MWK 0
+                - paragraph [ref=e165]: Fees & commission
+              - link "Volume today MWK 0 Deposits MWK 0 · Withdrawals MWK 0" [ref=e166] [cursor=pointer]:
+                - /url: /transactions
+                - generic [ref=e167]:
+                  - paragraph [ref=e168]: Volume today
+                  - img [ref=e169]
+                - paragraph [ref=e172]: MWK 0
+                - paragraph [ref=e173]: Deposits MWK 0 · Withdrawals MWK 0
+              - link "Transactions today 53" [ref=e174] [cursor=pointer]:
+                - /url: /transactions
+                - generic [ref=e175]:
+                  - paragraph [ref=e176]: Transactions today
+                  - img [ref=e177]
+                - paragraph [ref=e180]: "53"
+              - link "Active customers 8 +8 today" [ref=e181] [cursor=pointer]:
+                - /url: /users
+                - generic [ref=e182]:
+                  - paragraph [ref=e183]: Active customers
+                  - img [ref=e184]
+                - paragraph [ref=e187]: "8"
+                - paragraph [ref=e188]: +8 today
+            - generic [ref=e189]:
+              - link "Revenue (month) MWK 0" [ref=e190] [cursor=pointer]:
+                - /url: /treasury
+                - paragraph [ref=e191]: Revenue (month)
+                - paragraph [ref=e192]: MWK 0
+              - link "Revenue (year) MWK 0" [ref=e193] [cursor=pointer]:
+                - /url: /treasury
+                - paragraph [ref=e194]: Revenue (year)
+                - paragraph [ref=e195]: MWK 0
+              - link "Pending approvals 0" [ref=e196] [cursor=pointer]:
+                - /url: /approvals
+                - paragraph [ref=e197]: Pending approvals
+                - paragraph [ref=e198]: "0"
+              - link "Open cases / AML 0" [ref=e199] [cursor=pointer]:
+                - /url: /compliance
+                - paragraph [ref=e200]: Open cases / AML
+                - paragraph [ref=e201]: "0"
+          - generic [ref=e202]:
+            - heading "Operational health" [level=2] [ref=e203]
+            - generic [ref=e204]:
+              - generic [ref=e205]:
+                - generic [ref=e207]:
+                  - img [ref=e208]
+                  - text: Critical attention
+                - generic [ref=e210]:
+                  - link "Integrity 15 audit event(s) failed hash verification 02:24 PM" [ref=e211] [cursor=pointer]:
+                    - /url: /audit
+                    - generic [ref=e213]:
+                      - generic [ref=e214]:
+                        - img [ref=e215]
+                        - generic [ref=e217]:
+                          - paragraph [ref=e218]: Integrity
+                          - paragraph [ref=e219]: 15 audit event(s) failed hash verification
+                      - generic [ref=e220]: 02:24 PM
+                  - link "Transactions 1 failed transaction(s) today 02:24 PM" [ref=e221] [cursor=pointer]:
+                    - /url: /banking
+                    - generic [ref=e223]:
+                      - generic [ref=e224]:
+                        - img [ref=e225]
+                        - generic [ref=e227]:
+                          - paragraph [ref=e228]: Transactions
+                          - paragraph [ref=e229]: 1 failed transaction(s) today
+                      - generic [ref=e230]: 02:24 PM
+                  - link "Security 4 open security event(s) 02:24 PM" [ref=e231] [cursor=pointer]:
+                    - /url: /security
+                    - generic [ref=e233]:
+                      - generic [ref=e234]:
+                        - img [ref=e235]
+                        - generic [ref=e237]:
+                          - paragraph [ref=e238]: Security
+                          - paragraph [ref=e239]: 4 open security event(s)
+                      - generic [ref=e240]: 02:24 PM
+              - generic [ref=e241]:
+                - generic [ref=e243]: Work queue
+                - generic [ref=e244]:
+                  - link "0 KYC queue" [ref=e245] [cursor=pointer]:
+                    - /url: /compliance
+                    - paragraph [ref=e246]: "0"
+                    - paragraph [ref=e247]: KYC queue
+                  - link "0 Pending transaction review" [ref=e248] [cursor=pointer]:
+                    - /url: /transactions
+                    - paragraph [ref=e249]: "0"
+                    - paragraph [ref=e250]: Pending transaction review
+                  - link "0 Dual approval queue" [ref=e251] [cursor=pointer]:
+                    - /url: /approvals
+                    - paragraph [ref=e252]: "0"
+                    - paragraph [ref=e253]: Dual approval queue
+                  - link "4 Open security events" [ref=e254] [cursor=pointer]:
+                    - /url: /security
+                    - paragraph [ref=e255]: "4"
+                    - paragraph [ref=e256]: Open security events
+                  - link "0 Open investigations" [ref=e257] [cursor=pointer]:
+                    - /url: /cases
+                    - paragraph [ref=e258]: "0"
+                    - paragraph [ref=e259]: Open investigations
+                  - link "1 Failed settlements" [ref=e260] [cursor=pointer]:
+                    - /url: /banking
+                    - paragraph [ref=e261]: "1"
+                    - paragraph [ref=e262]: Failed settlements
+          - generic [ref=e263]:
+            - heading "Live user activity" [level=2] [ref=e264]
+            - generic [ref=e265]:
+              - generic [ref=e267]:
+                - table [ref=e269]:
+                  - rowgroup [ref=e270]:
+                    - row "User Activity Time" [ref=e271]:
+                      - columnheader "User" [ref=e272]
+                      - columnheader "Activity" [ref=e273]
+                      - columnheader "Time" [ref=e274]
+                  - rowgroup [ref=e275]:
+                    - row "AU Admin User VS-A0EEBC99 · admin@kyd.com · admin Customer signed in successfully 6/6/2026, 2:24:34 PM" [ref=e276] [cursor=pointer]:
+                      - cell "AU Admin User VS-A0EEBC99 · admin@kyd.com · admin" [ref=e277]:
+                        - link "AU Admin User VS-A0EEBC99 · admin@kyd.com · admin" [ref=e278]:
+                          - /url: /users/a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11
+                          - generic [ref=e279]:
+                            - generic [ref=e280]: AU
+                            - generic [ref=e281]:
+                              - generic "Admin User" [ref=e282]
+                              - generic [ref=e283]:
+                                - generic "VS-A0EEBC99" [ref=e284]
+                                - generic [ref=e285]: ·
+                                - generic "admin@kyd.com" [ref=e286]
+                                - generic [ref=e287]: ·
+                                - generic "admin" [ref=e288]
+                      - cell "Customer signed in successfully" [ref=e289]:
+                        - generic "Customer signed in successfully" [ref=e290]
+                      - cell "6/6/2026, 2:24:34 PM" [ref=e291]:
+                        - generic "6/6/2026, 2:24:34 PM" [ref=e292]
+                    - row "WE wrong@example.com VS-WRONG@EX · wrong@example.com Unsuccessful login attempt recorded. invalid credentials 6/6/2026, 2:24:33 PM" [ref=e293] [cursor=pointer]:
+                      - cell "WE wrong@example.com VS-WRONG@EX · wrong@example.com" [ref=e294]:
+                        - link "WE wrong@example.com VS-WRONG@EX · wrong@example.com" [ref=e295]:
+                          - /url: /users/wrong@example.com
+                          - generic [ref=e296]:
+                            - generic [ref=e297]: WE
+                            - generic [ref=e298]:
+                              - generic "wrong@example.com" [ref=e299]
+                              - generic [ref=e300]:
+                                - generic "VS-WRONG@EX" [ref=e301]
+                                - generic [ref=e302]: ·
+                                - generic "wrong@example.com" [ref=e303]
+                      - cell "Unsuccessful login attempt recorded. invalid credentials" [ref=e304]:
+                        - generic "Unsuccessful login attempt recorded. invalid credentials" [ref=e305]
+                      - cell "6/6/2026, 2:24:33 PM" [ref=e306]:
+                        - generic "6/6/2026, 2:24:33 PM" [ref=e307]
+                    - row "JD John Doe VS-C0EEBC99 · john.doe@example.com · individual Customer signed in successfully 6/6/2026, 2:20:51 PM" [ref=e308] [cursor=pointer]:
+                      - cell "JD John Doe VS-C0EEBC99 · john.doe@example.com · individual" [ref=e309]:
+                        - link "JD John Doe VS-C0EEBC99 · john.doe@example.com · individual" [ref=e310]:
+                          - /url: /users/c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a13
+                          - generic [ref=e311]:
+                            - generic [ref=e312]: JD
+                            - generic [ref=e313]:
+                              - generic "John Doe" [ref=e314]
+                              - generic [ref=e315]:
+                                - generic "VS-C0EEBC99" [ref=e316]
+                                - generic [ref=e317]: ·
+                                - generic "john.doe@example.com" [ref=e318]
+                                - generic [ref=e319]: ·
+                                - generic "individual" [ref=e320]
+                      - cell "Customer signed in successfully" [ref=e321]:
+                        - generic "Customer signed in successfully" [ref=e322]
+                      - cell "6/6/2026, 2:20:51 PM" [ref=e323]:
+                        - generic "6/6/2026, 2:20:51 PM" [ref=e324]
+                    - row "SY System — · — Unauthorized access attempt blocked 6/6/2026, 2:13:11 PM" [ref=e325] [cursor=pointer]:
+                      - cell "SY System — · —" [ref=e326]:
+                        - generic [ref=e327]:
+                          - generic [ref=e328]: SY
+                          - generic [ref=e329]:
+                            - generic "System" [ref=e330]
+                            - generic [ref=e331]:
+                              - generic "—" [ref=e332]
+                              - generic [ref=e333]: ·
+                              - generic "—" [ref=e334]
+                      - cell "Unauthorized access attempt blocked" [ref=e335]:
+                        - generic "Unauthorized access attempt blocked" [ref=e336]
+                      - cell "6/6/2026, 2:13:11 PM" [ref=e337]:
+                        - generic "6/6/2026, 2:13:11 PM" [ref=e338]
+                    - row "SY System — · — Unauthorized access attempt blocked 6/6/2026, 2:13:10 PM" [ref=e339] [cursor=pointer]:
+                      - cell "SY System — · —" [ref=e340]:
+                        - generic [ref=e341]:
+                          - generic [ref=e342]: SY
+                          - generic [ref=e343]:
+                            - generic "System" [ref=e344]
+                            - generic [ref=e345]:
+                              - generic "—" [ref=e346]
+                              - generic [ref=e347]: ·
+                              - generic "—" [ref=e348]
+                      - cell "Unauthorized access attempt blocked" [ref=e349]:
+                        - generic "Unauthorized access attempt blocked" [ref=e350]
+                      - cell "6/6/2026, 2:13:10 PM" [ref=e351]:
+                        - generic "6/6/2026, 2:13:10 PM" [ref=e352]
+                    - row "JS Jane Smith VS-D0EEBC99 · jane.smith@example.com · individual Customer signed in successfully 6/6/2026, 1:57:50 PM" [ref=e353] [cursor=pointer]:
+                      - cell "JS Jane Smith VS-D0EEBC99 · jane.smith@example.com · individual" [ref=e354]:
+                        - link "JS Jane Smith VS-D0EEBC99 · jane.smith@example.com · individual" [ref=e355]:
+                          - /url: /users/d0eebc99-9c0b-4ef8-bb6d-6bb9bd380a14
+                          - generic [ref=e356]:
+                            - generic [ref=e357]: JS
+                            - generic [ref=e358]:
+                              - generic "Jane Smith" [ref=e359]
+                              - generic [ref=e360]:
+                                - generic "VS-D0EEBC99" [ref=e361]
+                                - generic [ref=e362]: ·
+                                - generic "jane.smith@example.com" [ref=e363]
+                                - generic [ref=e364]: ·
+                                - generic "individual" [ref=e365]
+                      - cell "Customer signed in successfully" [ref=e366]:
+                        - generic "Customer signed in successfully" [ref=e367]
+                      - cell "6/6/2026, 1:57:50 PM" [ref=e368]:
+                        - generic "6/6/2026, 1:57:50 PM" [ref=e369]
+                    - row "JD John Doe VS-C0EEBC99 · john.doe@example.com · individual Customer signed in successfully 6/6/2026, 1:56:29 PM" [ref=e370] [cursor=pointer]:
+                      - cell "JD John Doe VS-C0EEBC99 · john.doe@example.com · individual" [ref=e371]:
+                        - link "JD John Doe VS-C0EEBC99 · john.doe@example.com · individual" [ref=e372]:
+                          - /url: /users/c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a13
+                          - generic [ref=e373]:
+                            - generic [ref=e374]: JD
+                            - generic [ref=e375]:
+                              - generic "John Doe" [ref=e376]
+                              - generic [ref=e377]:
+                                - generic "VS-C0EEBC99" [ref=e378]
+                                - generic [ref=e379]: ·
+                                - generic "john.doe@example.com" [ref=e380]
+                                - generic [ref=e381]: ·
+                                - generic "individual" [ref=e382]
+                      - cell "Customer signed in successfully" [ref=e383]:
+                        - generic "Customer signed in successfully" [ref=e384]
+                      - cell "6/6/2026, 1:56:29 PM" [ref=e385]:
+                        - generic "6/6/2026, 1:56:29 PM" [ref=e386]
+                    - row "SY System — · — Unauthorized access attempt blocked 6/6/2026, 1:56:24 PM" [ref=e387] [cursor=pointer]:
+                      - cell "SY System — · —" [ref=e388]:
+                        - generic [ref=e389]:
+                          - generic [ref=e390]: SY
+                          - generic [ref=e391]:
+                            - generic "System" [ref=e392]
+                            - generic [ref=e393]:
+                              - generic "—" [ref=e394]
+                              - generic [ref=e395]: ·
+                              - generic "—" [ref=e396]
+                      - cell "Unauthorized access attempt blocked" [ref=e397]:
+                        - generic "Unauthorized access attempt blocked" [ref=e398]
+                      - cell "6/6/2026, 1:56:24 PM" [ref=e399]:
+                        - generic "6/6/2026, 1:56:24 PM" [ref=e400]
+                    - row "SY System — · — Forbidden access attempt blocked 6/6/2026, 11:42:01 AM" [ref=e401] [cursor=pointer]:
+                      - cell "SY System — · —" [ref=e402]:
+                        - generic [ref=e403]:
+                          - generic [ref=e404]: SY
+                          - generic [ref=e405]:
+                            - generic "System" [ref=e406]
+                            - generic [ref=e407]:
+                              - generic "—" [ref=e408]
+                              - generic [ref=e409]: ·
+                              - generic "—" [ref=e410]
+                      - cell "Forbidden access attempt blocked" [ref=e411]:
+                        - generic "Forbidden access attempt blocked" [ref=e412]
+                      - cell "6/6/2026, 11:42:01 AM" [ref=e413]:
+                        - generic "6/6/2026, 11:42:01 AM" [ref=e414]
+                    - row "JD John Doe VS-C0EEBC99 · john.doe@example.com · individual Customer signed in successfully 6/6/2026, 11:28:03 AM" [ref=e415] [cursor=pointer]:
+                      - cell "JD John Doe VS-C0EEBC99 · john.doe@example.com · individual" [ref=e416]:
+                        - link "JD John Doe VS-C0EEBC99 · john.doe@example.com · individual" [ref=e417]:
+                          - /url: /users/c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a13
+                          - generic [ref=e418]:
+                            - generic [ref=e419]: JD
+                            - generic [ref=e420]:
+                              - generic "John Doe" [ref=e421]
+                              - generic [ref=e422]:
+                                - generic "VS-C0EEBC99" [ref=e423]
+                                - generic [ref=e424]: ·
+                                - generic "john.doe@example.com" [ref=e425]
+                                - generic [ref=e426]: ·
+                                - generic "individual" [ref=e427]
+                      - cell "Customer signed in successfully" [ref=e428]:
+                        - generic "Customer signed in successfully" [ref=e429]
+                      - cell "6/6/2026, 11:28:03 AM" [ref=e430]:
+                        - generic "6/6/2026, 11:28:03 AM" [ref=e431]
+                - link "Open activity monitor →" [ref=e433] [cursor=pointer]:
+                  - /url: /activity
+              - generic [ref=e434]:
+                - generic [ref=e435]:
+                  - generic [ref=e436]:
+                    - img [ref=e437]
+                    - heading "System vitals" [level=3] [ref=e439]
+                  - generic [ref=e440]:
+                    - generic [ref=e442]:
+                      - paragraph [ref=e445]: Network uptime (24h)
+                      - paragraph [ref=e446]: 99.88%
+                    - generic [ref=e450]:
+                      - paragraph [ref=e453]: Service latency
+                      - paragraph [ref=e454]: 30 ms
+                    - generic [ref=e458]:
+                      - paragraph [ref=e461]: Incident rate
+                      - paragraph [ref=e462]: 0.00%
+                    - generic [ref=e466]:
+                      - generic [ref=e467]: 30-day uptime
+                      - generic [ref=e468]: 99.88%
+                - generic [ref=e500]:
+                  - generic [ref=e501]:
+                    - heading "Traffic telemetry" [level=3] [ref=e502]
+                    - generic [ref=e503]: Live snapshot
+                  - generic [ref=e504]:
+                    - generic [ref=e505]:
+                      - generic [ref=e506]:
+                        - img [ref=e507]
+                        - generic [ref=e509]: Processing latency
+                      - generic [ref=e510]: 0 ms
+                    - generic [ref=e511]:
+                      - generic [ref=e512]:
+                        - img [ref=e513]
+                        - generic [ref=e516]: Average service latency
+                      - generic [ref=e517]: 30 ms
+                    - generic [ref=e518]:
+                      - generic [ref=e519]:
+                        - img [ref=e520]
+                        - generic [ref=e522]: Error / risk ratio
+                      - generic [ref=e523]: 0.00%
+                    - paragraph [ref=e524]: Historical per-minute telemetry chart is hidden until a backend timeseries endpoint is available.
+  - region "Notifications (F8)":
+    - list [ref=e526]:
+      - status [ref=e527]:
+        - generic [ref=e528]:
+          - generic [ref=e529]: Login Successful
+          - generic [ref=e530]: Welcome back to VaultString Admin
+        - button [ref=e531]:
+          - img [ref=e532]
+  - region "Notifications alt+T"
+  - alert [ref=e536]
+```

@@ -1,69 +1,40 @@
 import React from 'react';
 import { DashboardData } from './types';
-import { Card } from './dash-ui/Card';
 import { ArrowUpRight, ArrowDownRight, Users, CreditCard, Activity, Globe } from 'lucide-react';
-import { motion } from 'framer-motion';
 
 interface KpiSummaryProps {
   data: DashboardData;
 }
 
-/**
- * StatItem leverages the Design System Foundation:
- * - Typography: Inter/Manrope stack with Monospace for data
- * - Spacing: Multiples of 4px (gap-1 = 4px, gap-2 = 8px, etc.)
- * - Colors: Semantic tokens for Primary Green and Primary Blue
- */
-const StatItem: React.FC<{ 
-  label: string; 
-  value: string; 
-  trend: number; 
+const StatItem: React.FC<{
+  label: string;
+  value: string;
+  trend: number;
   icon: React.ReactNode;
   sublabel?: string;
-  variant: 'primary' | 'secondary'; // primary = Green, secondary = Blue
-}> = ({ label, value, trend, icon, sublabel, variant }) => {
+}> = ({ label, value, trend, icon, sublabel }) => {
   const isPositive = trend >= 0;
 
-  // Semantic color mapping based on Design System
-  const themeClasses = variant === 'primary' 
-    ? 'text-[#448a33] bg-[#448a33]/10 dark:text-[#66b354] dark:bg-[#448a33]/20 border-[#448a33]/20'
-    : 'text-[#3b5a65] bg-[#3b5a65]/10 dark:text-[#7ba1ad] dark:bg-[#3b5a65]/20 border-[#3b5a65]/20';
-
-  const trendClasses = isPositive 
-    ? 'text-[#448a33] dark:text-[#66b354]' 
-    : 'text-red-600 dark:text-red-400'; // Semantic Error color
-
   return (
-    <div className="relative flex flex-col h-full group">
-      {/* Icon and Trend Row - Spacing: md (16px) */}
-      <div className="flex items-start justify-between mb-4">
-        <div className={`p-2 rounded-lg border transition-all duration-300 ${themeClasses}`}>
-          {React.cloneElement(icon as React.ReactElement, { size: 20 })}
+    <div className="flex h-full flex-col gap-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="vs-icon-circle">
+          {React.cloneElement(icon as React.ReactElement, { size: 16 })}
         </div>
-        
-        <div className={`flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold ${trendClasses}`}>
-          {isPositive ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
-          <span>{Math.abs(trend)}%</span>
-        </div>
+        <span
+          className={`vs-trend-chip ${isPositive ? 'vs-trend-chip-up' : 'vs-trend-chip-down'}`}
+        >
+          {isPositive ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
+          {Math.abs(trend).toFixed(0)}%
+        </span>
       </div>
-
-      {/* Content Row - Spacing: xs (4px) */}
-      <div className="space-y-1">
-        <p className="text-[11px] font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-          {label}
-        </p>
-        <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100 tracking-tight font-mono">
+      <div className="space-y-0.5">
+        <p className="text-xs text-muted-foreground">{label}</p>
+        <p className="text-2xl font-semibold tabular-nums tracking-tight text-foreground">
           {value}
-        </h2>
-        {sublabel && (
-          <p className="text-xs text-gray-400 dark:text-gray-500 font-normal">
-            {sublabel}
-          </p>
-        )}
+        </p>
+        {sublabel ? <p className="text-xs text-muted-foreground">{sublabel}</p> : null}
       </div>
-
-      {/* Interactive Hover Micro-Viz: Background Glow */}
-      <div className={`absolute -inset-2 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none -z-10 ${variant === 'primary' ? 'bg-[#448a33]/5' : 'bg-[#3b5a65]/5'}`} />
     </div>
   );
 };
@@ -80,96 +51,76 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({ data }) => {
   const formatNumber = (val: number) => new Intl.NumberFormat('en-US').format(val);
 
   const totalUsers = data.users.customers.current + data.users.merchants.current;
-  const merchantRatio = (data.users.merchants.current / totalUsers) * 100;
+  const merchantRatio = totalUsers > 0 ? (data.users.merchants.current / totalUsers) * 100 : 0;
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-      {/* Total Transactions - Blue (Secondary) */}
-      <Card className="hover:border-[#3b5a65]/30 transition-colors">
-        <StatItem 
-          label="Activity" 
-          value={formatNumber(data.transactions.current)} 
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="vs-stat-card">
+        <StatItem
+          label="Transactions"
+          value={formatNumber(data.transactions.current)}
           trend={data.transactions.trend}
           icon={<Activity />}
-          variant="secondary"
-          sublabel="Live transaction count"
+          sublabel="All-time count"
         />
-      </Card>
-      
-      {/* User Split - Green (Primary) */}
-      <Card className="hover:border-[#448a33]/30 transition-colors">
-        <div className="flex flex-col h-full justify-between">
-          <StatItem 
-            label="User Base" 
-            value={formatNumber(totalUsers)} 
+      </div>
+
+      <div className="vs-stat-card">
+        <div className="flex h-full flex-col justify-between gap-3">
+          <StatItem
+            label="Customers & merchants"
+            value={formatNumber(totalUsers)}
             trend={data.users.customers.trend}
             icon={<Users />}
-            variant="primary"
           />
-          {/* Micro-visualization: Ratio Bar */}
-          <div className="mt-4">
-            <div className="h-1.5 w-full bg-gray-100 dark:bg-gray-800 rounded-full flex overflow-hidden">
-              <motion.div 
-                initial={{ width: 0 }}
-                animate={{ width: `${100 - merchantRatio}%` }}
-                className="bg-[#448a33] opacity-60 h-full" 
-              />
-              <motion.div 
-                initial={{ width: 0 }}
-                animate={{ width: `${merchantRatio}%` }}
-                className="bg-[#448a33] h-full" 
-              />
+          <div>
+            <div className="vs-progress-track">
+              <div className="flex h-full">
+                <div className="h-full bg-primary/60" style={{ width: `${100 - merchantRatio}%` }} />
+                <div className="h-full bg-primary" style={{ width: `${merchantRatio}%` }} />
+              </div>
             </div>
-            <div className="flex justify-between text-[10px] mt-1.5 text-gray-400 font-medium">
+            <div className="mt-1.5 flex justify-between text-[10px] text-muted-foreground">
               <span>Customers</span>
               <span>Merchants</span>
             </div>
           </div>
         </div>
-      </Card>
+      </div>
 
-      {/* Earnings - Green (Primary) */}
-      <Card className="hover:border-[#448a33]/30 transition-colors">
-        <StatItem 
-          label="Total Earnings" 
-          value={formatCurrency(data.earnings.total, data.earnings.currency)} 
+      <div className="vs-stat-card">
+        <StatItem
+          label="Fee revenue"
+          value={formatCurrency(data.earnings.total, data.earnings.currency)}
           trend={data.earnings.trend}
           icon={<CreditCard />}
-          variant="primary"
-          sublabel="From transaction fees"
+          sublabel="Transaction fees"
         />
-      </Card>
+      </div>
 
-      {/* MWK Volume - Green (Primary) */}
-      <Card className="hover:border-[#448a33]/30 transition-colors">
-        <StatItem 
-          label="Local Volume" 
-          value={formatCurrency(data.volume.mwk.current, 'MWK')} 
+      <div className="vs-stat-card">
+        <StatItem
+          label="MWK volume"
+          value={formatCurrency(data.volume.mwk.current, 'MWK')}
           trend={data.volume.mwk.trend}
           icon={<CreditCard />}
-          variant="primary"
-          sublabel="Settlement Volume"
+          sublabel="Settlement volume"
         />
-      </Card>
+      </div>
 
-      {/* CNY Volume - Blue (Secondary) */}
-      <Card className="hover:border-[#3b5a65]/30 transition-colors relative">
-        <StatItem 
-          label="Cross-Border" 
-          value={formatCurrency(data.volume.cny.current, 'CNY')} 
+      <div className="vs-stat-card md:col-span-2 lg:col-span-1">
+        <StatItem
+          label="CNY cross-border"
+          value={formatCurrency(data.volume.cny.current, 'CNY')}
           trend={data.volume.cny.trend}
           icon={<Globe />}
-          variant="secondary"
-          sublabel={data.forex.status === 'Live' ? `Rate: 1 MWK = ${data.forex.rate} CNY` : 'Rate unavailable'}
+          sublabel={
+            data.forex.status === 'Live'
+              ? `Rate: 1 MWK = ${data.forex.rate} CNY`
+              : 'FX rate unavailable'
+          }
         />
-        {/* FX Pulse Indicator */}
-        <div className="absolute top-4 right-4 flex items-center gap-1.5">
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute h-full w-full rounded-full bg-[#3b5a65] opacity-40"></span>
-            <span className="relative rounded-full h-2 w-2 bg-[#3b5a65]"></span>
-          </span>
-        </div>
-      </Card>
+      </div>
     </div>
   );
 };

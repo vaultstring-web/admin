@@ -1,28 +1,18 @@
-"use client"
+'use client';
 
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { MoreHorizontal, ShieldAlert, Search } from "lucide-react"
-import { SecurityEvent } from "./types"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { downloadCsv } from "@/lib/csv"
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination"
+import { useMemo, useState } from 'react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { MoreHorizontal, ShieldAlert } from 'lucide-react';
+import { SecurityEvent } from './types';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataTableToolbar } from '@/components/enterprise/DataTableToolbar';
+import { StatusChip } from '@/components/enterprise/StatusChip';
+import { EmptyState } from '@/components/enterprise/EmptyState';
+import { OpsDataTable, type OpsColumn } from '@/components/enterprise/OpsDataTable';
+import { OpsTableCell } from '@/components/enterprise/OpsTableCell';
+import { UserIdentityCell } from '@/components/audit/UserIdentityCell';
+import { useTranslations } from 'next-intl';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,25 +20,26 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+} from '@/components/ui/dropdown-menu';
 
 interface SecurityEventsTableProps {
-  events: SecurityEvent[]
-  page?: number
-  total?: number
-  limit?: number
-  onPageChange?: (page: number) => void
-  search?: string
-  onSearchChange?: (value: string) => void
-  onUpdateStatus?: (eventId: string, status: string) => void
-  onBlock?: (type: 'ip' | 'user', value: string, reason: string) => void
-  onSelectTarget?: (target: { ip?: string; user_id?: string }) => void
-  onCreateCase?: (event: SecurityEvent) => void
+  events: SecurityEvent[];
+  page?: number;
+  total?: number;
+  limit?: number;
+  onPageChange?: (page: number) => void;
+  search?: string;
+  onSearchChange?: (value: string) => void;
+  onUpdateStatus?: (eventId: string, status: string) => void;
+  onBlock?: (type: 'ip' | 'user', value: string, reason: string) => void;
+  onSelectTarget?: (target: { ip?: string; user_id?: string }) => void;
+  onCreateCase?: (event: SecurityEvent) => void;
+  onSelectEvent?: (event: SecurityEvent) => void;
 }
 
-type SeverityVariant = 'destructive' | 'secondary' | 'outline'
+type SeverityVariant = 'destructive' | 'secondary' | 'outline';
 
-export function SecurityEventsTable({ 
+export function SecurityEventsTable({
   events,
   page = 1,
   total = 0,
@@ -59,240 +50,221 @@ export function SecurityEventsTable({
   onUpdateStatus,
   onBlock,
   onSelectTarget,
-  onCreateCase
+  onCreateCase,
+  onSelectEvent,
 }: SecurityEventsTableProps) {
+  const t = useTranslations('Table');
+  const tEmpty = useTranslations('Empty');
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
+
   const getSeverityColor = (severity: string): SeverityVariant => {
     switch (severity) {
-      case 'critical': return 'destructive';
-      case 'high': return 'destructive'; // fallback
-      case 'medium': return 'secondary'; // fallback/warning usually
-      case 'low': return 'outline';
-      default: return 'outline';
+      case 'critical':
+      case 'high':
+        return 'destructive';
+      case 'medium':
+        return 'secondary';
+      default:
+        return 'outline';
     }
-  }
+  };
 
-  const getEventType = (event: SecurityEvent) => (event.event_type || event.type || 'unknown') as string
-  const getIPAddress = (event: SecurityEvent) => (event.ip_address || '') as string
-  const getUserID = (event: SecurityEvent) => (event.user_id || '') as string
-  const getStatusLabel = (event: SecurityEvent) =>
-    String(event.status || 'open').replace(/_/g, ' ')
-  const getSeverity = (event: SecurityEvent) => String(event.severity || 'low')
+  const getEventType = (event: SecurityEvent) => (event.event_type || event.type || 'unknown') as string;
+  const getIPAddress = (event: SecurityEvent) => (event.ip_address || '') as string;
+  const getUserID = (event: SecurityEvent) => (event.user_id || '') as string;
+  const getStatusLabel = (event: SecurityEvent) => String(event.status || 'open').replace(/_/g, ' ');
+  const getSeverity = (event: SecurityEvent) => String(event.severity || 'low');
   const formatCreatedAt = (value?: string) => {
-    if (!value) return '—'
-    const d = new Date(value)
-    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString()
-  }
+    if (!value) return '—';
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString();
+  };
 
-  const totalPages = Math.ceil(total / limit)
-
-  const exportCsv = () => {
-    const rows = events.map((event) => {
-      const eventType = getEventType(event)
-      return {
-        id: event.id,
-        event_type: eventType,
-        severity: event.severity,
-        status: event.status,
-        user_id: getUserID(event),
-        user_email: event.user_email || '',
-        ip_address: getIPAddress(event),
-        created_at: event.created_at,
-      }
-    })
-    downloadCsv(
-      rows,
-      [
-        { key: "id", header: "ID" },
-        { key: "event_type", header: "Event type" },
-        { key: "severity", header: "Severity" },
-        { key: "status", header: "Status" },
-        { key: "user_id", header: "User ID" },
-        { key: "user_email", header: "User email" },
-        { key: "ip_address", header: "IP address" },
-        { key: "created_at", header: "Created at" },
-      ],
-      `security-events-${new Date().toISOString().slice(0, 10)}.csv`
-    )
-  }
+  const columns: OpsColumn<SecurityEvent>[] = useMemo(
+    () => [
+      {
+        id: 'type',
+        header: 'Event type',
+        pin: 'left',
+        width: 180,
+        cell: (event) => (
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="h-4 w-4 text-muted-foreground" />
+            <span className="text-sm capitalize">{getEventType(event).replace(/_/g, ' ')}</span>
+          </div>
+        ),
+        exportValue: (event) => getEventType(event),
+      },
+      {
+        id: 'severity',
+        header: 'Severity',
+        cell: (event) => <Badge variant={getSeverityColor(getSeverity(event))}>{getSeverity(event)}</Badge>,
+        exportValue: (event) => getSeverity(event),
+      },
+      {
+        id: 'user',
+        header: 'User',
+        width: 220,
+        cell: (event) => (
+          <UserIdentityCell
+            compact
+            identity={{
+              userId: getUserID(event) || undefined,
+              email: event.user_email,
+              fullName: event.user_email?.split('@')[0],
+            }}
+            linkToUser={Boolean(getUserID(event))}
+          />
+        ),
+        exportValue: (event) => event.user_email || getUserID(event),
+      },
+      {
+        id: 'ip',
+        header: 'IP',
+        width: 120,
+        cell: (event) => (
+          <OpsTableCell mono className="text-[11px] whitespace-nowrap">
+            {getIPAddress(event) || '—'}
+          </OpsTableCell>
+        ),
+        exportValue: (event) => getIPAddress(event),
+      },
+      {
+        id: 'status',
+        header: 'Status',
+        cell: (event) => <StatusChip label={getStatusLabel(event)} />,
+        exportValue: (event) => event.status,
+      },
+      {
+        id: 'time',
+        header: 'Time',
+        cell: (event) => formatCreatedAt(event.created_at),
+        exportValue: (event) => event.created_at,
+      },
+      {
+        id: 'actions',
+        header: t('actions'),
+        pinRight: true,
+        width: 72,
+        cell: (event) => (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => e.stopPropagation()}>
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel>Quick actions</DropdownMenuLabel>
+              <DropdownMenuItem onClick={() => onUpdateStatus?.(event.id, 'investigating')}>
+                Mark investigating
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onUpdateStatus?.(event.id, 'resolved')}>
+                Mark resolved
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onUpdateStatus?.(event.id, 'false_positive')}>
+                Mark false positive
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => onCreateCase?.(event)}>Create case</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={() => {
+                  const ip = getIPAddress(event);
+                  if (ip) onBlock?.('ip', ip, `blocked from event ${event.id}`);
+                }}
+                disabled={!getIPAddress(event)}
+              >
+                Block IP
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => {
+                  const userId = getUserID(event);
+                  if (userId) onBlock?.('user', userId, `blocked from event ${event.id}`);
+                }}
+                disabled={!getUserID(event)}
+              >
+                Block user
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ),
+      },
+    ],
+    [onBlock, onCreateCase, onSelectTarget, onUpdateStatus, t]
+  );
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <div>
-            <CardTitle>Security Events</CardTitle>
-            <CardDescription>
-              Recent security alerts and suspicious activities.
-            </CardDescription>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="relative">
-              <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search events..."
-                className="pl-8 w-[250px]"
-                value={search}
-                onChange={(e) => onSearchChange?.(e.target.value)}
-              />
-            </div>
-            <Button variant="outline" size="sm" onClick={exportCsv} disabled={events.length === 0}>
-              Export
-            </Button>
-          </div>
+    <Card className="border-border/60 shadow-sm">
+      <CardHeader className="space-y-4">
+        <div>
+          <CardTitle>Security events</CardTitle>
+          <CardDescription>Prioritized incident signals with investigation actions.</CardDescription>
         </div>
+        <DataTableToolbar
+          searchPlaceholder="Search event type, user, IP..."
+          searchValue={search}
+          onSearchChange={onSearchChange}
+          resultSummary={`Showing ${events.length} of ${total} events`}
+        />
       </CardHeader>
-      <CardContent>
-        <div className="space-y-4">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Event Type</TableHead>
-                <TableHead>Severity</TableHead>
-                <TableHead>Target (User/IP)</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Time</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {events.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="h-24 text-center">
-                    No events found.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                events.map((event, idx) => (
-                  <TableRow key={event.id || `event-${idx}`}>
-                    <TableCell className="font-medium">
-                      <div className="flex items-center gap-2">
-                        <ShieldAlert className="h-4 w-4 text-muted-foreground" />
-                        {getEventType(event).replace(/_/g, ' ').toUpperCase()}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={getSeverityColor(getSeverity(event))}>
-                        {getSeverity(event)}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-col">
-                        <button
-                          type="button"
-                          className="text-left text-sm hover:underline disabled:no-underline disabled:opacity-60"
-                          disabled={!getUserID(event)}
-                          onClick={() => onSelectTarget?.({ user_id: getUserID(event) })}
-                          title={getUserID(event) ? `Filter by user ${getUserID(event)}` : undefined}
-                        >
-                          {event.user_email || 'Unknown User'}
-                        </button>
-                        <button
-                          type="button"
-                          className="text-left text-xs text-muted-foreground hover:underline disabled:no-underline disabled:opacity-60"
-                          disabled={!getIPAddress(event)}
-                          onClick={() => onSelectTarget?.({ ip: getIPAddress(event) })}
-                          title={getIPAddress(event) ? `Filter by IP ${getIPAddress(event)}` : undefined}
-                        >
-                          {getIPAddress(event) || '—'}
-                        </button>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="outline" className="capitalize">
-                        {getStatusLabel(event)}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {formatCreatedAt(event.created_at)}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon">
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-56">
-                          <DropdownMenuLabel>Quick actions</DropdownMenuLabel>
-                          <DropdownMenuItem onClick={() => onUpdateStatus?.(event.id, 'investigating')}>
-                            Mark investigating
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => onUpdateStatus?.(event.id, 'resolved')}>
-                            Mark resolved
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => onUpdateStatus?.(event.id, 'false_positive')}>
-                            Mark false positive
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem onClick={() => onCreateCase?.(event)}>
-                            Create case
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            onClick={() => {
-                              const ip = getIPAddress(event)
-                              if (ip) onBlock?.('ip', ip, `blocked from event ${event.id}`)
-                            }}
-                            disabled={!getIPAddress(event)}
-                          >
-                            Block IP
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onClick={() => {
-                              const userId = getUserID(event)
-                              if (userId) onBlock?.('user', userId, `blocked from event ${event.id}`)
-                            }}
-                            disabled={!getUserID(event)}
-                          >
-                            Block user
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-
-          {onPageChange && total > 0 && (
-            <div className="flex items-center justify-between">
-              <div className="text-sm text-muted-foreground">
-                Showing {Math.min(limit, events.length)} of {total} events
-              </div>
-              <Pagination>
-                <PaginationContent>
-                  <PaginationItem>
-                    <PaginationPrevious 
-                      href="#"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        if (page > 1) onPageChange(page - 1);
-                      }}
-                      className={page <= 1 ? 'pointer-events-none opacity-50' : ''}
-                    />
-                  </PaginationItem>
-                  <PaginationItem>
-                    <PaginationLink href="#" isActive onClick={(e) => e.preventDefault()}>
-                      {page}
-                    </PaginationLink>
-                  </PaginationItem>
-                  <PaginationItem>
-                    <PaginationNext 
-                      href="#"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        if (page < totalPages) onPageChange(page + 1);
-                      }}
-                      className={page >= totalPages ? 'pointer-events-none opacity-50' : ''}
-                    />
-                  </PaginationItem>
-                </PaginationContent>
-              </Pagination>
-            </div>
-          )}
-        </div>
+      <CardContent className="min-w-0">
+        {events.length === 0 ? (
+          <div className="w-full py-8">
+            <EmptyState
+              icon={ShieldAlert}
+              title={tEmpty('noEvents')}
+              description="Security events will appear here when detected."
+            />
+          </div>
+        ) : (
+          <OpsDataTable
+            storageKey="security-events-table"
+            columns={columns}
+            data={events}
+            getRowKey={(event) => event.id || `${getEventType(event)}-${event.created_at}`}
+            onRowClick={onSelectEvent}
+            pageSize={limit}
+            page={page}
+            onPageChange={onPageChange}
+            totalRows={total}
+            selectable
+            selectedKeys={selectedKeys}
+            onSelectionChange={(keys) => setSelectedKeys(keys)}
+            bulkActions={
+              onUpdateStatus
+                ? ({ selected, clear }) => (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7"
+                        onClick={() => {
+                          selected.forEach((ev) => onUpdateStatus(ev.id, 'investigating'));
+                          clear();
+                        }}
+                      >
+                        Mark investigating
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7"
+                        onClick={() => {
+                          selected.forEach((ev) => onUpdateStatus(ev.id, 'resolved'));
+                          clear();
+                        }}
+                      >
+                        Mark resolved
+                      </Button>
+                    </>
+                  )
+                : undefined
+            }
+            exportFilename="security-events"
+            defaultDense
+          />
+        )}
       </CardContent>
     </Card>
-  )
+  );
 }

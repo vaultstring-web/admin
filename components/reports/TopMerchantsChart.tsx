@@ -8,7 +8,7 @@ export const TopMerchantsChart = () => {
   const merchants: Array<{ rank: number; name: string; volume: number; transactions: number }> = [];
 
   return (
-    <Card className="border-none shadow-sm bg-card">
+    <Card className="vs-data-card border-none shadow-none">
       <CardHeader className="flex flex-row items-center justify-between pb-6">
         <div className="space-y-1">
           <CardTitle className="text-xl font-bold flex items-center gap-2">

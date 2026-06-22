@@ -24,8 +24,8 @@ export const Button = ({
     primary: "bg-brand-green hover:bg-brand-green-dark text-white focus:ring-brand-green",
     secondary: "bg-brand-blue hover:bg-brand-blue-dark text-white focus:ring-brand-blue",
     danger: "bg-red-600 hover:bg-red-700 text-white focus:ring-red-600",
-    ghost: "bg-transparent hover:bg-neutral-light-border dark:hover:bg-neutral-dark-border text-neutral-light-text dark:text-neutral-dark-text",
-    outline: "border border-neutral-light-border dark:border-neutral-dark-border bg-transparent hover:bg-neutral-light-bg dark:hover:bg-neutral-dark-surface text-neutral-light-heading dark:text-neutral-dark-heading",
+    ghost: "bg-transparent hover:bg-muted text-muted-foreground hover:text-foreground",
+    outline: "border border-border bg-transparent hover:bg-muted text-foreground",
   };
 
   const sizes = {

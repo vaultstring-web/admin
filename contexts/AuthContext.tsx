@@ -10,6 +10,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   can: (permission: string) => boolean;
+  canWrite: (readPermission: string) => boolean;
   login: (user: User) => void;
   logout: () => Promise<void>;
   refreshSession: () => Promise<void>;
@@ -111,12 +112,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       
       if (!activeUser) {
         router.push('/login');
-        return;
-      }
-
-      if (String(activeUser.user_type || '').toLowerCase() !== 'admin') {
-        router.push('/login');
-        return;
       }
     }
   }, [user, isLoading, pathname, router]);
@@ -144,9 +139,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const value: AuthContextType = {
     user,
-    isAuthenticated: !!user && String(user.user_type || '').toLowerCase() === 'admin',
+    isAuthenticated: !!user,
     isLoading,
     can: (permission: string) => hasPermission(permission),
+    canWrite: (readPermission: string) => {
+      if (readPermission.endsWith('.read')) {
+        return hasPermission(readPermission.replace(/\.read$/, '.write'));
+      }
+      return hasPermission('admin.write');
+    },
     login,
     logout,
     refreshSession,

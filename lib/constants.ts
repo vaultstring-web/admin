@@ -1,4 +1,6 @@
 // Route paths and application constants
+import type { NavItem } from "./rbac"
+
 export const ROUTES = {
   // Auth routes
   LOGIN: "/login",
@@ -11,55 +13,63 @@ export const ROUTES = {
   TRANSACTIONS: "/transactions",
   FOREX: "/forex",
   BANKING: "/banking",
+  TREASURY: "/treasury",
   BLOCKCHAIN: "/blockchain",
   WALLETS: "/wallets",
   COMPLIANCE: "/compliance",
   NOTIFICATIONS: "/notifications",
   SECURITY: "/security",
   AUDIT: "/audit",
+  ACTIVITY: "/activity",
   OPS: "/ops",
   CASES: "/cases",
+  APPROVALS: "/approvals",
   SETTINGS: "/settings",
   REPORTS: "/reports",
+  SUPPORT: "/support",
 } as const
 
 // Navigation menu structure
-export const NAV_GROUPS = {
+export const NAV_GROUPS: Record<string, { titleKey: string; items: NavItem[] }> = {
   overview: {
-    title: "Overview",
-    items: [{ title: "Dashboard", href: ROUTES.DASHBOARD, icon: "LayoutDashboard" }],
+    titleKey: "groups.overview",
+    items: [{ titleKey: "items.operationsDashboard", href: ROUTES.DASHBOARD, icon: "LayoutDashboard", permission: "ops.read" }],
   },
-  securityCenter: {
-    title: "Security Center",
+  operations: {
+    titleKey: "groups.operations",
     items: [
-      { title: "Threat Monitor", href: ROUTES.SECURITY, icon: "ShieldCheck" },
-      { title: "Audit Trail", href: ROUTES.AUDIT, icon: "FileCheck" },
-      { title: "Cases", href: ROUTES.CASES, icon: "FolderKanban" },
-      { title: "Compliance", href: ROUTES.COMPLIANCE, icon: "FileCheck" },
+      { titleKey: "items.notifications", href: ROUTES.NOTIFICATIONS, icon: "Bell", permission: "notifications.read", writePermission: "notifications.write" },
+      { titleKey: "items.operationsQueue", href: ROUTES.OPS, icon: "HelpCircle", permission: "ops.read", writePermission: "ops.write" },
+      { titleKey: "items.reports", href: ROUTES.REPORTS, icon: "BarChart3", permission: "ops.read" },
+      { titleKey: "items.support", href: ROUTES.SUPPORT, icon: "HelpCircle", permission: "users.read" },
+    ],
+  },
+  riskOps: {
+    titleKey: "groups.riskOps",
+    items: [
+      { titleKey: "items.securityCenter", href: ROUTES.SECURITY, icon: "ShieldCheck", permission: "security.read", writePermission: "security.write" },
+      { titleKey: "items.investigationCases", href: ROUTES.CASES, icon: "FolderKanban", permission: "security.read", writePermission: "security.write" },
+      { titleKey: "items.dualApprovals", href: ROUTES.APPROVALS, icon: "UserCheck", permission: "security.read", writePermission: "security.write" },
+      { titleKey: "items.compliance", href: ROUTES.COMPLIANCE, icon: "FileCheck", permission: "users.read", writePermission: "users.write" },
+      { titleKey: "items.activityMonitor", href: ROUTES.ACTIVITY, icon: "FileCheck", permission: "audit.read" },
     ],
   },
   usersAccounts: {
-    title: "Users & Accounts",
+    titleKey: "groups.usersAccounts",
     items: [
-      { title: "Customers", href: ROUTES.USERS, icon: "Users" },
-      { title: "Merchants", href: ROUTES.MERCHANTS, icon: "Store" },
-      { title: "Active Wallets", href: ROUTES.WALLETS, icon: "Wallet" },
+      { titleKey: "items.allCustomers", href: ROUTES.USERS, icon: "Users", permission: "users.read", writePermission: "users.write" },
+      { titleKey: "items.merchants", href: ROUTES.MERCHANTS, icon: "Store", permission: "users.read", writePermission: "users.write" },
+      { titleKey: "items.wallets", href: ROUTES.WALLETS, icon: "Wallet", permission: "wallets.read", writePermission: "wallets.write" },
     ],
   },
   finance: {
-    title: "Transactions & Finance",
+    titleKey: "groups.finance",
     items: [
-      { title: "Transactions", href: ROUTES.TRANSACTIONS, icon: "ArrowLeftRight" },
-      { title: "Forex Rates", href: ROUTES.FOREX, icon: "DollarSign" },
-      { title: "Banking", href: ROUTES.BANKING, icon: "Building2" },
-      { title: "Blockchain", href: ROUTES.BLOCKCHAIN, icon: "Box" },
-    ],
-  },
-  reporting: {
-    title: "Reporting",
-    items: [
-      { title: "Operations", href: ROUTES.OPS, icon: "HelpCircle" },
-      { title: "Reports", href: ROUTES.REPORTS, icon: "BarChart3" },
+      { titleKey: "items.transactions", href: ROUTES.TRANSACTIONS, icon: "ArrowLeftRight", permission: "transactions.read", writePermission: "transactions.write" },
+      { titleKey: "items.treasury", href: ROUTES.TREASURY, icon: "Landmark", permission: "banking.read", writePermission: "banking.write" },
+      { titleKey: "items.banking", href: ROUTES.BANKING, icon: "Building2", permission: "banking.read", writePermission: "banking.write" },
+      { titleKey: "items.fxRates", href: ROUTES.FOREX, icon: "DollarSign", permission: "ops.read" },
+      { titleKey: "items.blockchainLedger", href: ROUTES.BLOCKCHAIN, icon: "Box", permission: "wallets.read", writePermission: "wallets.write" },
     ],
   },
 }

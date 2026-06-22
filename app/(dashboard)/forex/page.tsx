@@ -2,12 +2,18 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { Card } from "@/components/ui/card"
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ArrowRightLeft, RefreshCw } from "lucide-react"
 import { API_BASE } from "@/lib/constants"
+import { MonitoringLayout } from "@/components/monitoring/MonitoringLayout"
+import { DetailDrawer } from "@/components/monitoring/DetailDrawer"
+import { RecordDetailPanel } from "@/components/monitoring/RecordDetailPanel"
+import { OpsDataTable, type OpsColumn } from "@/components/enterprise/OpsDataTable"
+import { OpsTableCell } from "@/components/enterprise/OpsTableCell"
+import { DataTableToolbar } from "@/components/enterprise/DataTableToolbar"
+import { filterRowsByQuery } from "@/lib/tableUtils"
 
 const AFRICAN_CURRENCIES = [
   "NGN", "ZAR", "KES", "GHS", "EGP", "MWK", "ZMW", "RWF", "UGX", "TZS",
@@ -50,6 +56,15 @@ type ConversionState = {
   spread_pct?: string;
 };
 
+type FormattedRate = {
+  pair: string;
+  rate: string;
+  buyRate: string;
+  sellRate: string;
+  source: string;
+  time: string;
+};
+
 export default function ForexPage() {
   const [rates, setRates] = useState<ApiForexRate[]>([])
   const [loading, setLoading] = useState(false)
@@ -57,8 +72,12 @@ export default function ForexPage() {
   const [amount, setAmount] = useState<string>("1000")
   const [from, setFrom] = useState<string>("MWK")
   const [to, setTo] = useState<string>("CNY")
-  const [conversion, setConversion] = useState<{ converted_amount: string; rate: string } | null>(null)
+  const [conversion, setConversion] = useState<ConversionState | null>(null)
   const [converting, setConverting] = useState(false)
+  const [selectedRate, setSelectedRate] = useState<FormattedRate | null>(null)
+  const [rateDrawerOpen, setRateDrawerOpen] = useState(false)
+  const [calcDrawerOpen, setCalcDrawerOpen] = useState(false)
+  const [rateSearch, setRateSearch] = useState('')
 
   useEffect(() => {
     const fetchRates = async () => {
@@ -176,7 +195,7 @@ export default function ForexPage() {
     }
   }
 
-  const formattedRates = useMemo(() => {
+  const formattedRates = useMemo((): FormattedRate[] => {
     return rates.map((r) => {
       const base = r.base_currency || r.BaseCurrency
       const target = r.target_currency || r.TargetCurrency
@@ -196,117 +215,201 @@ export default function ForexPage() {
     })
   }, [rates])
 
+  const visibleRates = useMemo(
+    () =>
+      filterRowsByQuery(formattedRates, rateSearch, (r) => [
+        r.pair,
+        r.source,
+        r.rate,
+        r.buyRate,
+        r.sellRate,
+      ]),
+    [formattedRates, rateSearch]
+  )
+
+  const columns: OpsColumn<FormattedRate>[] = useMemo(
+    () => [
+      {
+        id: 'pair',
+        header: 'Pair',
+        pin: 'left',
+        width: 110,
+        sortable: true,
+        sortValue: (r) => r.pair,
+        cell: (r) => (
+          <OpsTableCell mono className="text-xs font-semibold whitespace-nowrap">
+            {r.pair}
+          </OpsTableCell>
+        ),
+        exportValue: (r) => r.pair,
+      },
+      {
+        id: 'rate',
+        header: 'Mid',
+        width: 100,
+        cell: (r) => <OpsTableCell mono className="text-xs whitespace-nowrap">{r.rate}</OpsTableCell>,
+        exportValue: (r) => r.rate,
+      },
+      {
+        id: 'buy',
+        header: 'Buy',
+        width: 100,
+        cell: (r) => <OpsTableCell mono className="text-xs whitespace-nowrap">{r.buyRate}</OpsTableCell>,
+        exportValue: (r) => r.buyRate,
+      },
+      {
+        id: 'sell',
+        header: 'Sell',
+        width: 100,
+        cell: (r) => <OpsTableCell mono className="text-xs whitespace-nowrap">{r.sellRate}</OpsTableCell>,
+        exportValue: (r) => r.sellRate,
+      },
+      {
+        id: 'source',
+        header: 'Source',
+        width: 100,
+        cell: (r) => <OpsTableCell className="text-xs whitespace-nowrap">{r.source || '—'}</OpsTableCell>,
+        exportValue: (r) => r.source,
+      },
+      {
+        id: 'time',
+        header: 'Updated',
+        width: 150,
+        pinRight: true,
+        cell: (r) => (
+          <OpsTableCell mono className="text-[11px] text-muted-foreground whitespace-nowrap">
+            {r.time || '—'}
+          </OpsTableCell>
+        ),
+        exportValue: (r) => r.time,
+      },
+    ],
+    []
+  )
+
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground">Forex Rates</h1>
-          <p className="mt-2 text-muted-foreground">Live foreign exchange rates and conversion</p>
+    <>
+      <MonitoringLayout
+        breadcrumbs={[
+          { label: "Admin", href: "/" },
+          { label: "Forex" },
+        ]}
+        title="Forex rates"
+        subtitle="Rate table overview — select a pair for spread detail or open the calculator."
+      >
+        <div className="flex flex-wrap gap-2 justify-end -mt-2 mb-2">
+          <Button onClick={handleRefresh} disabled={loading} variant="outline" className="gap-2">
+            <RefreshCw className="h-4 w-4" />
+            Refresh
+          </Button>
+          <Button variant="secondary" className="gap-2" onClick={() => setCalcDrawerOpen(true)}>
+            <ArrowRightLeft className="h-4 w-4" />
+            Conversion calculator
+          </Button>
         </div>
-        <Button onClick={handleRefresh} disabled={loading} variant="outline" className="gap-2">
-          <RefreshCw className="h-4 w-4" />
-          Refresh
-        </Button>
-      </div>
 
-      <Card className="p-4">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Pair</TableHead>
-              <TableHead>Rate</TableHead>
-              <TableHead>Buy</TableHead>
-              <TableHead>Sell</TableHead>
-              <TableHead>Source</TableHead>
-              <TableHead>Updated</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {formattedRates.map((r, idx) => (
-              <TableRow key={idx}>
-                <TableCell className="font-mono">{r.pair}</TableCell>
-                <TableCell className="font-mono">{r.rate}</TableCell>
-                <TableCell className="font-mono">{r.buyRate}</TableCell>
-                <TableCell className="font-mono">{r.sellRate}</TableCell>
-                <TableCell>{r.source}</TableCell>
-                <TableCell>{r.time}</TableCell>
-              </TableRow>
-            ))}
-            {formattedRates.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={6} className="text-center text-muted-foreground">
-                  {loading ? "Loading..." : error ? error : "No rates available"}
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-          <TableCaption>Rates are indicative and include spread</TableCaption>
-        </Table>
-      </Card>
+        <Card className="p-4 space-y-3">
+          <DataTableToolbar
+            searchPlaceholder="Search pair, source, rate…"
+            searchValue={rateSearch}
+            onSearchChange={setRateSearch}
+            resultSummary={`${visibleRates.length} rate pairs`}
+          />
+          {error ? (
+            <p className="text-sm text-destructive">{error}</p>
+          ) : null}
+          <OpsDataTable
+            storageKey="forex-rates-table"
+            columns={columns}
+            data={visibleRates}
+            getRowKey={(r) => r.pair + r.time}
+            onRowClick={(r) => {
+              setSelectedRate(r)
+              setRateDrawerOpen(true)
+            }}
+            loading={loading}
+            defaultDense
+            exportFilename="forex-rates"
+            emptyMessage="No rates available"
+            emptyDescription="Try adjusting your search or refresh the rate feed."
+            virtualized={visibleRates.length > 40}
+          />
+          <p className="mt-2 text-center text-xs text-muted-foreground">Rates are indicative and include spread</p>
+        </Card>
+      </MonitoringLayout>
 
-      <Card className="p-4">
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-          <div className="md:col-span-2">
-            <Input
-              type="number"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="Amount"
-            />
-          </div>
-          <div>
+      <DetailDrawer
+        open={rateDrawerOpen}
+        onOpenChange={(open) => {
+          setRateDrawerOpen(open)
+          if (!open) setSelectedRate(null)
+        }}
+        title={selectedRate?.pair || "Rate pair"}
+        description={selectedRate?.time}
+      >
+        {selectedRate ? (
+          <RecordDetailPanel
+            badges={[
+              { label: selectedRate.source || 'Unknown source', variant: 'outline' },
+              { label: selectedRate.pair || 'FX pair', variant: 'secondary' },
+            ]}
+            fields={[
+              { label: 'Currency pair', value: selectedRate.pair },
+              { label: 'Timestamp', value: selectedRate.time },
+              { label: 'Mid rate', value: selectedRate.rate, mono: true },
+              { label: 'Buy rate', value: selectedRate.buyRate, mono: true },
+              { label: 'Sell rate', value: selectedRate.sellRate, mono: true },
+              { label: 'Data source', value: selectedRate.source || '—' },
+            ]}
+          />
+        ) : null}
+      </DetailDrawer>
+
+      <DetailDrawer
+        open={calcDrawerOpen}
+        onOpenChange={setCalcDrawerOpen}
+        title="Conversion calculator"
+        description="Indicative conversion with spread."
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-3">
+            <Input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount" />
             <Select value={from} onValueChange={setFrom}>
-              <SelectTrigger>
-                <SelectValue placeholder="From" />
-              </SelectTrigger>
+              <SelectTrigger><SelectValue placeholder="From" /></SelectTrigger>
               <SelectContent className="max-h-[300px]">
-                {AFRICAN_CURRENCIES.map(c => (
+                {AFRICAN_CURRENCIES.map((c) => (
                   <SelectItem key={c} value={c}>{c}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
-          </div>
-          <div>
             <Select value={to} onValueChange={setTo}>
-              <SelectTrigger>
-                <SelectValue placeholder="To" />
-              </SelectTrigger>
+              <SelectTrigger><SelectValue placeholder="To" /></SelectTrigger>
               <SelectContent className="max-h-[300px]">
-                {AFRICAN_CURRENCIES.map(c => (
+                {AFRICAN_CURRENCIES.map((c) => (
                   <SelectItem key={c} value={c}>{c}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
-          </div>
-          <div className="flex">
-            <Button onClick={handleConvert} disabled={converting} className="w-full gap-2">
+            <Button onClick={handleConvert} disabled={converting} className="gap-2">
               <ArrowRightLeft className="h-4 w-4" />
               Convert
             </Button>
           </div>
+          {conversion && (
+            <div className="text-sm space-y-1 rounded-lg border p-3">
+              <div><span className="text-muted-foreground">Rate:</span> <span className="font-mono">{conversion.rate}</span></div>
+              <div><span className="text-muted-foreground">Converted:</span> <span className="font-mono">{conversion.converted_amount} {to}</span></div>
+              {conversion.fee_amount && (
+                <div><span className="text-muted-foreground">Spread:</span> <span className="font-mono">{conversion.fee_amount} {to}</span></div>
+              )}
+              {conversion.net_amount && (
+                <div><span className="text-muted-foreground">Net:</span> <span className="font-mono">{conversion.net_amount} {to}</span></div>
+              )}
+            </div>
+          )}
+          {!conversion && error && <p className="text-sm text-destructive">{error}</p>}
         </div>
-        {conversion && (
-          <div className="mt-3 text-sm space-y-1">
-            <div><span className="text-muted-foreground">Rate:</span>{" "}
-              <span className="font-mono">{conversion.rate}</span></div>
-            <div><span className="text-muted-foreground">Converted Amount:</span>{" "}
-              <span className="font-mono">{conversion.converted_amount} {to}</span></div>
-            {conversion.fee_amount && (
-              <div><span className="text-muted-foreground">FX Spread (Company Earnings):</span>{" "}
-                <span className="font-mono">{conversion.fee_amount} {to}</span>
-                {conversion.spread_pct && <span className="ml-2 text-xs text-muted-foreground">({conversion.spread_pct}%)</span>}
-              </div>
-            )}
-            {conversion.net_amount && (
-              <div><span className="text-muted-foreground">Recipient Gets (Net):</span>{" "}
-                <span className="font-mono">{conversion.net_amount} {to}</span></div>
-            )}
-          </div>
-        )}
-        {!conversion && error && (
-          <div className="mt-3 text-sm text-destructive">{error}</div>
-        )}
-      </Card>
-    </div>
+      </DetailDrawer>
+    </>
   )
 }

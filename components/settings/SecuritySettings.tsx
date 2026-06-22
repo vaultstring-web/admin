@@ -317,7 +317,7 @@ export const SecuritySettings = () => {
       {/* Floating Action Bar Effect */}
       <div className="flex items-center justify-between pt-6 border-t border-border/40">
         <p className="text-xs text-muted-foreground italic">Last updated: Today at 12:44 PM</p>
-        <Button className="bg-brand-green hover:bg-brand-green/90 shadow-lg shadow-brand-green/10 px-8 py-6 rounded-xl text-md font-bold transition-all hover:scale-[1.02] active:scale-[0.98]">
+        <Button className="bg-brand-green hover:bg-brand-green/90 shadow-lg shadow-brand-green/10 px-8 py-6 rounded-xl text-md font-bold transition-all active:scale-[0.98]">
           <Save className="h-5 w-5 mr-2" />
           Commit Changes
         </Button>

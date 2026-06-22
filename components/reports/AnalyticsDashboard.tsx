@@ -118,7 +118,7 @@ export const AnalyticsDashboard = ({ metrics, earnings, volumeData }: AnalyticsD
             </div>
 
             <div className="lg:col-span-2">
-              <Card className="h-full border border-border/50 bg-card/50 overflow-hidden group hover:border-primary/20 transition-colors">
+              <Card className="vs-data-card h-full border-none shadow-none overflow-hidden group hover:border-primary/20 transition-colors">
                 <CardHeader className="pb-2">
                   <div className="flex items-center justify-between">
                     <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary">

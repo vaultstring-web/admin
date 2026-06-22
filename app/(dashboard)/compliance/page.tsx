@@ -14,40 +14,40 @@ import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { ComplianceStats } from '@/components/compliance/ComplianceStats';
 import { KYCQueue } from '@/components/compliance/KYCQueue';
 import { FlaggedTransactions } from '@/components/compliance/FlaggedTransactions';
-import { AuditLogTable } from '@/components/compliance/AuditLogTable';
+import { AuditOpsTable } from '@/components/audit/AuditOpsTable';
+import { AMLAlertsTable } from '@/components/compliance/AMLAlertsTable';
 import { ComplianceReports } from '@/components/compliance/ComplianceReports';
 import type { FlaggedTransaction as ComplianceTx } from '@/components/compliance/types';
-import { KYCStatus } from '@/components/compliance/types';
 import {
   getKYCApplications,
-  getAuditLogs,
   getAuditIntegrity,
   getCompanyProfile,
   getComplianceReports,
-  getTransactions,
+  getRiskAlerts,
+  getAMLRiskAlerts,
+  getRegulatoryPack,
+  riskAlertsExportUrl,
   updateKYCApplicationStatus,
+  reviewTransaction,
+  assignKYCApplication,
   type AuditIntegrityReport,
   type CompanyProfileResponse,
   type KYCApplication as ApiKYCApplication,
-  type AuditLog as ApiAuditLog,
   type ComplianceReport as ApiComplianceReport,
 } from '@/lib/api';
 import { API_BASE } from '@/lib/constants';
+import { getAccessToken } from '@/lib/auth';
 import { useSession } from '@/hooks/useSession';
 import {
   KYCApplication,
   KYCStatus,
   RiskLevel,
-  AuditLog,
-  AuditAction,
   ComplianceReport,
   ReportType,
   ReportStatus,
 } from '@/components/compliance/types';
 import { safeDate } from '@/lib/utils';
 import { useRouter } from 'next/navigation';
-import { downloadCsv } from '@/lib/csv';
-
 export default function CompliancePage() {
   const { isAuthenticated, isLoading: sessionLoading } = useSession();
   const router = useRouter();
@@ -55,10 +55,11 @@ export default function CompliancePage() {
   const [showHistory, setShowHistory] = useState(false);
   const [flagged, setFlagged] = useState<ComplianceTx[]>([]);
   const [kycApplications, setKycApplications] = useState<KYCApplication[]>([]);
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [auditIntegrity, setAuditIntegrity] = useState<AuditIntegrityReport | null>(null);
   const [companyProfile, setCompanyProfile] = useState<CompanyProfileResponse | null>(null);
   const [complianceReports, setComplianceReports] = useState<ComplianceReport[]>([]);
+  const [amlAlerts, setAmlAlerts] = useState<Array<{ id: string; rule_code: string; severity: string; reason: string; user_email?: string; transaction_ref?: string; created_at: string }>>([]);
+  const [regulatoryPack, setRegulatoryPack] = useState<Record<string, unknown> | null>(null);
   const [loading, setLoading] = useState(true);
   const [kycLoading, setKycLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -107,8 +108,62 @@ export default function CompliancePage() {
     }
   }
 
+  async function handleAssignKYC(id: string, _userId: string): Promise<void> {
+    try {
+      const res = await assignKYCApplication(id);
+      if (res.error) throw new Error(res.error);
+      toast.success('Application assigned to you for review');
+      setKycApplications((prev) =>
+        prev.map((a) => (a.id === id ? { ...a, assignedTo: 'me' } : a))
+      );
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to assign application');
+    }
+  }
+
+  async function handleResolveFlagged(id: string, resolution: string): Promise<void> {
+    const action = resolution === 'rejected' || resolution === 'fraud' ? 'reject' : 'approve';
+    try {
+      const res = await reviewTransaction(id, action);
+      if (res.error) throw new Error(res.error);
+      toast.success(`Transaction ${action === 'approve' ? 'cleared' : 'rejected'}`);
+      setFlagged((prev) =>
+        prev.map((tx) => (tx.id === id ? { ...tx, status: 'resolved' as const } : tx))
+      );
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to resolve transaction');
+    }
+  }
+
+  async function handleGenerateReports(type: string): Promise<void> {
+    toast.info(`Generating ${type} report…`);
+    try {
+      const [reportsRes, packRes] = await Promise.all([
+        getComplianceReports(50, 0),
+        getRegulatoryPack('month'),
+      ]);
+      if (reportsRes.data?.reports) {
+        setComplianceReports(
+          reportsRes.data.reports.map((r: ApiComplianceReport) => ({
+            id: r.id,
+            title: r.title,
+            type: (r.type as ReportType) || ReportType.KYC_SUMMARY,
+            period: { start: new Date().toISOString(), end: new Date().toISOString() },
+            generatedAt: r.generated_at,
+            generatedBy: 'System',
+            status: (r.status as ReportStatus) || 'generated',
+            downloadUrl: r.url,
+          }))
+        );
+      }
+      if (packRes.data) setRegulatoryPack(packRes.data);
+      toast.success('Reports regenerated from latest data');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to generate reports');
+    }
+  }
+
   function handleInvestigateTransaction(id: string): void {
-    console.log('Investigate transaction:', id);
     toast.info(`Investigation started for TX: ${id}`);
 
     // Mark as investigating in local state
@@ -171,39 +226,11 @@ export default function CompliancePage() {
       setError(null);
 
       try {
-        // Fetch audit logs
-        const [auditRes, integrityRes, companyProfileRes] = await Promise.all([
-          getAuditLogs(100, 0),
+        const [integrityRes, companyProfileRes] = await Promise.all([
           getAuditIntegrity(1000),
           getCompanyProfile(),
         ]);
 
-        if (auditRes.data?.logs) {
-          const mappedLogs: AuditLog[] = auditRes.data.logs.map((log: ApiAuditLog) => ({
-            id: log.id,
-            userId: log.user_id || 'system',
-            userEmail: log.user_email || 'Unknown',
-            userRole: 'User', // Default
-            action: (log.action as AuditAction) || AuditAction.VIEW,
-            resourceType: log.entity_type || 'system',
-            resourceId: log.entity_id || 'unknown',
-            timestamp: log.created_at,
-            ipAddress: log.ip_address || 'Unknown',
-            userAgent: log.user_agent || 'Unknown',
-            metadata: {
-              status_code: log.status_code,
-              error_message: log.error_message,
-              request_id: log.request_id,
-              old_values: log.old_values,
-              new_values: log.new_values,
-              trace_hash: (log as unknown as { metadata?: Record<string, unknown> }).metadata?.trace_hash,
-              trace_prev_hash: (log as unknown as { metadata?: Record<string, unknown> }).metadata?.trace_prev_hash,
-            },
-            traceHash: (log as unknown as { metadata?: Record<string, unknown> }).metadata?.trace_hash as string | undefined,
-            tracePrevHash: (log as unknown as { metadata?: Record<string, unknown> }).metadata?.trace_prev_hash as string | undefined,
-          }));
-          setAuditLogs(mappedLogs);
-        }
         if (integrityRes.data) setAuditIntegrity(integrityRes.data);
         if (companyProfileRes.data) setCompanyProfile(companyProfileRes.data);
 
@@ -214,63 +241,56 @@ export default function CompliancePage() {
             id: r.id,
             title: r.title,
             type: (r.type as ReportType) || ReportType.KYC_SUMMARY,
-            period: { start: new Date().toISOString(), end: new Date().toISOString() }, // Default
+            period: { start: new Date().toISOString(), end: new Date().toISOString() },
             generatedAt: r.generated_at,
-            generatedBy: 'System', // Default
+            generatedBy: 'System',
             status: (r.status as ReportStatus) || 'generated',
             downloadUrl: r.url
           }));
           setComplianceReports(mappedReports);
         }
 
-        // Fetch flagged transactions
-        const txsRes = await getTransactions(100, 0, { status: 'flagged' });
-        if (txsRes.data?.transactions) {
-          const mapped: ComplianceTx[] = txsRes.data.transactions
-            .slice(0, 20)
-            .map((t) => {
-              const rawAmount =
-                t.amount && typeof t.amount === 'object'
-                  ? parseFloat(t.amount.amount || 0)
-                  : typeof t.amount === 'string'
-                  ? parseFloat(t.amount)
-                  : typeof t.amount === 'number'
-                  ? t.amount
-                  : 0;
-              const currency =
-                t.amount && typeof t.amount === 'object'
-                  ? String(t.amount.currency || 'MWK')
-                  : String(t.currency || 'MWK');
-              const id = String(t.id || t.reference || '').trim() || `TX-${Date.now()}`;
-              const transactionId = String(t.reference || id);
-              const customerId = String(t.sender_id || '');
-              const customerName =
-                t.sender_name || t.sender_email || (customerId ? `User-${customerId.slice(0, 8)}` : 'Unknown');
-              const timestamp = safeDate(t.created_at);
-              const reason = String(t.status_reason || 'Review required');
-              const factors: string[] = [];
-              if (reason.toLowerCase().includes('kyc')) factors.push('KYC');
-              if (reason.toLowerCase().includes('sanction')) factors.push('Sanctions');
-              if (reason.toLowerCase().includes('timeout')) factors.push('API Timeout');
-              if (factors.length === 0) factors.push('System');
-              const riskScore = factors.includes('Sanctions') ? 85 : factors.includes('KYC') ? 70 : 55;
-              return {
-                id,
-                transactionId,
-                customerId,
-                customerName,
-                amount: rawAmount,
-                currency,
-                timestamp,
-                flagReason: reason,
-                riskScore,
-                riskFactors: factors,
-                status: 'pending_review',
-                auditTrail: [],
-              } as ComplianceTx;
-            });
-          setFlagged(mapped);
-        }
+        const amlRes = await getAMLRiskAlerts('open', 50, 0);
+        if (amlRes.data?.alerts) setAmlAlerts(amlRes.data.alerts);
+
+        const packRes = await getRegulatoryPack('month');
+        if (packRes.data) setRegulatoryPack(packRes.data);
+
+        // Flagged transactions via risk alerts (metadata-flagged txs)
+        const riskRes = await getRiskAlerts(50, 0);
+        const alertRows = Array.isArray(riskRes.data?.alerts) ? riskRes.data!.alerts! : [];
+        const mapped: ComplianceTx[] = alertRows.slice(0, 20).map((alert) => {
+          const rawAmount = parseFloat(String(alert.amount || 0));
+          const currency = String(alert.currency || 'MWK');
+          const id = String(alert.id || alert.reference || '').trim() || `TX-${Date.now()}`;
+          const customerId = String(alert.sender_id || '');
+          const customerName =
+            alert.sender_name ||
+            alert.sender_email ||
+            (customerId ? `User-${customerId.slice(0, 8)}` : 'Unknown');
+          const reason = String(alert.flag_reason || alert.reason || 'Review required');
+          const factors: string[] = [];
+          if (reason.toLowerCase().includes('kyc')) factors.push('KYC');
+          if (reason.toLowerCase().includes('sanction')) factors.push('Sanctions');
+          if (reason.toLowerCase().includes('timeout')) factors.push('API Timeout');
+          if (factors.length === 0) factors.push('System');
+          const riskScore = alert.risk_score ?? (factors.includes('Sanctions') ? 85 : factors.includes('KYC') ? 70 : 55);
+          return {
+            id,
+            transactionId: String(alert.reference || id),
+            customerId,
+            customerName,
+            amount: rawAmount,
+            currency,
+            timestamp: safeDate(alert.created_at),
+            flagReason: reason,
+            riskScore,
+            riskFactors: factors,
+            status: 'pending_review',
+            auditTrail: [],
+          } as ComplianceTx;
+        });
+        setFlagged(mapped);
       } catch (err: unknown) {
         console.error('Failed to fetch compliance data:', err);
         const message =
@@ -286,17 +306,13 @@ export default function CompliancePage() {
 
   return (
     <ErrorBoundary>
-    <div className="p-8 max-w-7xl mx-auto space-y-10 animate-in fade-in duration-500">
-      
-      <div className="space-y-2">
-        <h1 className="text-3xl font-bold flex items-center gap-3">
-          <Shield className="h-8 w-8" />
-          Compliance & Risk Management
-        </h1>
-        <p className="text-muted-foreground">
-          Monitor KYC verifications, investigate suspicious activities, and maintain regulatory compliance
+    <div className="mx-auto max-w-7xl space-y-4">
+      <header className="border-b border-border pb-3">
+        <h1 className="text-base font-semibold tracking-tight">Compliance & risk</h1>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          KYC queue, flagged transactions, and regulatory reporting.
         </p>
-      </div>
+      </header>
 
       {sessionLoading || loading ? (
         <div className="flex items-center justify-center min-h-[400px]">
@@ -318,10 +334,9 @@ export default function CompliancePage() {
       />
 
       {/* 3. The Toggleable Table Section */}
-      <Tabs defaultValue="kyc" className="w-full space-y-6" onValueChange={setActiveTab}>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          {/* Sleek Segmented Control */}
-          <TabsList className="relative h-11 w-full max-w-100 grid grid-cols-2 items-center justify-center rounded-xl bg-muted/50 p-1 text-muted-foreground border border-border/50">
+      <Tabs defaultValue="kyc" className="w-full space-y-4" onValueChange={setActiveTab}>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <TabsList className="relative inline-flex h-9 w-full max-w-2xl items-center justify-start gap-1 overflow-x-auto rounded-lg border border-border bg-muted/40 p-1 sm:w-auto">
             
             <TabsTrigger 
               value="kyc" 
@@ -352,6 +367,45 @@ export default function CompliancePage() {
                 </span>
               </div>
             </TabsTrigger>
+
+            <TabsTrigger
+              value="audit"
+              className="z-10 h-full rounded-lg px-3 py-1.5 text-sm font-medium transition-all 
+                        data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm
+                        hover:text-foreground/80"
+            >
+              <div className="flex items-center justify-center gap-2">
+                <FileText className="w-4 h-4" />
+                <span>Audit log</span>
+              </div>
+            </TabsTrigger>
+
+            <TabsTrigger
+              value="aml"
+              className="z-10 h-full rounded-lg px-3 py-1.5 text-sm font-medium transition-all 
+                        data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm
+                        hover:text-foreground/80"
+            >
+              <div className="flex items-center justify-center gap-2">
+                <Shield className="w-4 h-4" />
+                <span>AML alerts</span>
+                <span className="ml-1 flex h-5 w-5 items-center justify-center rounded-full bg-amber-500/10 text-[10px] text-amber-700 font-bold">
+                  {amlAlerts.length}
+                </span>
+              </div>
+            </TabsTrigger>
+
+            <TabsTrigger
+              value="reports"
+              className="z-10 h-full rounded-lg px-3 py-1.5 text-sm font-medium transition-all 
+                        data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm
+                        hover:text-foreground/80"
+            >
+              <div className="flex items-center justify-center gap-2">
+                <Download className="w-4 h-4" />
+                <span>Reports</span>
+              </div>
+            </TabsTrigger>
             
           </TabsList>
 
@@ -359,140 +413,137 @@ export default function CompliancePage() {
           <div className="flex items-center gap-4 animate-in fade-in slide-in-from-right-4 duration-500">
             <div className="h-4 w-px bg-border hidden sm:block" />
             <p className="text-xs font-medium text-muted-foreground flex items-center gap-2">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand-green opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-brand-green"></span>
-              </span>
-              Live Monitoring Active
+              <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+              Monitoring enabled
             </p>
           </div>
         </div>
 
         {/* Content Areas with Smooth Transitions */}
         <div className="mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-          <TabsContent value="kyc" className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+          <TabsContent value="kyc" className="space-y-4">
             <KYCQueue
               applications={kycApplications}
               onReview={handleReviewKYC}
-              onAssign={(id, userId) => console.log('Assign:', id, userId)}
+              onAssign={handleAssignKYC}
               showHistory={showHistory}
               onToggleHistory={setShowHistory}
               isLoading={kycLoading}
             />
           </TabsContent>
-          <TabsContent value="fraud" className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+          <TabsContent value="fraud" className="space-y-4">
             <FlaggedTransactions
               transactions={flagged}
               onInvestigate={handleInvestigateTransaction}
-              onResolve={(id, resolution) => console.log('Resolve:', id, resolution)}
+              onResolve={handleResolveFlagged}
+            />
+          </TabsContent>
+
+          <TabsContent value="aml" className="space-y-4">
+            <div className="flex justify-between items-center">
+              <h3 className="text-sm font-semibold">Suspicious activity (SAR-ready)</h3>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={async () => {
+                  const url = riskAlertsExportUrl('open');
+                  const token = getAccessToken();
+                  const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: 'include' });
+                  if (!res.ok) return;
+                  const blob = await res.blob();
+                  const a = document.createElement('a');
+                  a.href = URL.createObjectURL(blob);
+                  a.download = 'sar-risk-alerts.csv';
+                  a.click();
+                }}
+              >
+                Export CSV
+              </Button>
+            </div>
+            <AMLAlertsTable alerts={amlAlerts} loading={loading} />
+          </TabsContent>
+
+          <TabsContent value="audit" className="space-y-6">
+            <section className="space-y-4">
+              <h3 className="text-lg font-semibold px-1">Integrity snapshot</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+                <div className="rounded-lg border p-4 bg-card">
+                  <div className="text-xs text-muted-foreground">Audit Integrity</div>
+                  <div className={`text-2xl font-bold ${auditIntegrity?.is_intact ? 'text-green-600' : 'text-red-600'}`}>
+                    {auditIntegrity?.is_intact ? 'PASS' : 'FAIL'}
+                  </div>
+                  <div className="text-xs text-muted-foreground mt-1">
+                    Verified {auditIntegrity?.verified_events ?? 0} / {auditIntegrity?.checked_events ?? 0}
+                  </div>
+                </div>
+                <div className="rounded-lg border p-4 bg-card">
+                  <div className="text-xs text-muted-foreground">Users</div>
+                  <div className="text-2xl font-bold">{companyProfile?.users.total ?? 0}</div>
+                  <div className="text-xs text-muted-foreground mt-1">
+                    Active {companyProfile?.users.active ?? 0} • Blocked {companyProfile?.users.blocked ?? 0}
+                  </div>
+                </div>
+                <div className="rounded-lg border p-4 bg-card">
+                  <div className="text-xs text-muted-foreground">Transactions</div>
+                  <div className="text-2xl font-bold">{companyProfile?.transactions.total ?? 0}</div>
+                  <div className="text-xs text-muted-foreground mt-1">
+                    Last 24h: {companyProfile?.transactions.last_24h ?? 0}
+                  </div>
+                </div>
+                <div className="rounded-lg border p-4 bg-card">
+                  <div className="text-xs text-muted-foreground">Open Security Events</div>
+                  <div className="text-2xl font-bold">{companyProfile?.security.open_or_investigating_events ?? 0}</div>
+                  <div className="text-xs text-muted-foreground mt-1">
+                    Audit events 24h: {companyProfile?.audit.last_24h ?? 0}
+                  </div>
+                </div>
+              </div>
+            </section>
+            <AuditOpsTable
+              storageKey="compliance-audit-table"
+              savedViewRoute="/compliance"
+              title="System Audit Trail"
+            />
+          </TabsContent>
+
+          <TabsContent value="reports" className="space-y-4">
+            {regulatoryPack && (
+              <div className="rounded-lg border p-4 bg-card text-sm grid md:grid-cols-4 gap-4">
+                <div>
+                  <p className="text-muted-foreground text-xs">Regulatory pack ({String(regulatoryPack.period || 'month')})</p>
+                  <p className="font-semibold">Audit sample: {String(regulatoryPack.audit_sample_count ?? 0)}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground text-xs">Flagged transactions</p>
+                  <p className="font-semibold">{String(regulatoryPack.flagged_tx_count ?? 0)}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground text-xs">Large transactions</p>
+                  <p className="font-semibold">{String(regulatoryPack.large_tx_count ?? 0)}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground text-xs">Audit chain</p>
+                  <p className={`font-semibold ${regulatoryPack.audit_integrity_ok ? 'text-green-600' : 'text-red-600'}`}>
+                    {regulatoryPack.audit_integrity_ok ? 'Intact' : 'Review required'}
+                  </p>
+                </div>
+              </div>
+            )}
+            <ComplianceReports
+              reports={complianceReports}
+              onGenerate={handleGenerateReports}
+              onDownload={(id) => {
+                const report = complianceReports.find((r) => r.id === id);
+                if (report?.downloadUrl) {
+                  window.open(report.downloadUrl, '_blank', 'noopener,noreferrer');
+                } else {
+                  toast.error('No download URL available for this report.');
+                }
+              }}
             />
           </TabsContent>
         </div>
       </Tabs>
-
-      {/* 4. Secondary Sections: Grouped in an Accordion or clean stacks */}
-      <div className="grid grid-cols-1 gap-10">
-        <section className="space-y-4">
-          <h3 className="text-lg font-semibold px-1">Bank-Grade Integrity & Company Profile</h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-            <div className="rounded-lg border p-4 bg-card">
-              <div className="text-xs text-muted-foreground">Audit Integrity</div>
-              <div className={`text-2xl font-bold ${auditIntegrity?.is_intact ? 'text-green-600' : 'text-red-600'}`}>
-                {auditIntegrity?.is_intact ? 'PASS' : 'FAIL'}
-              </div>
-              <div className="text-xs text-muted-foreground mt-1">
-                Verified {auditIntegrity?.verified_events ?? 0} / {auditIntegrity?.checked_events ?? 0}
-              </div>
-            </div>
-            <div className="rounded-lg border p-4 bg-card">
-              <div className="text-xs text-muted-foreground">Users</div>
-              <div className="text-2xl font-bold">{companyProfile?.users.total ?? 0}</div>
-              <div className="text-xs text-muted-foreground mt-1">
-                Active {companyProfile?.users.active ?? 0} • Blocked {companyProfile?.users.blocked ?? 0}
-              </div>
-            </div>
-            <div className="rounded-lg border p-4 bg-card">
-              <div className="text-xs text-muted-foreground">Transactions</div>
-              <div className="text-2xl font-bold">{companyProfile?.transactions.total ?? 0}</div>
-              <div className="text-xs text-muted-foreground mt-1">
-                Last 24h: {companyProfile?.transactions.last_24h ?? 0}
-              </div>
-            </div>
-            <div className="rounded-lg border p-4 bg-card">
-              <div className="text-xs text-muted-foreground">Open Security Events</div>
-              <div className="text-2xl font-bold">{companyProfile?.security.open_or_investigating_events ?? 0}</div>
-              <div className="text-xs text-muted-foreground mt-1">
-                Audit events 24h: {companyProfile?.audit.last_24h ?? 0}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="space-y-4">
-          <h3 className="text-lg font-semibold px-1">Global Audit Log</h3>
-          <AuditLogTable
-            logs={auditLogs}
-            onExport={(startDate, endDate) => {
-              const start = startDate ? new Date(startDate) : null;
-              const end = endDate ? new Date(endDate) : null;
-              const rows = auditLogs
-                .filter((l) => {
-                  const t = new Date(l.timestamp);
-                  if (start && t < start) return false;
-                  if (end) {
-                    // include full end date
-                    const eod = new Date(end);
-                    eod.setHours(23, 59, 59, 999);
-                    if (t > eod) return false;
-                  }
-                  return true;
-                })
-                .map((l) => ({
-                  id: l.id,
-                  action: l.action,
-                  resource_type: l.resourceType,
-                  resource_id: l.resourceId,
-                  user_email: l.userEmail,
-                  ip_address: l.ipAddress,
-                  timestamp: l.timestamp,
-                }));
-
-              downloadCsv(
-                rows,
-                [
-                  { key: 'id', header: 'ID' },
-                  { key: 'action', header: 'Action' },
-                  { key: 'resource_type', header: 'Entity type' },
-                  { key: 'resource_id', header: 'Entity ID' },
-                  { key: 'user_email', header: 'Actor email' },
-                  { key: 'ip_address', header: 'IP address' },
-                  { key: 'timestamp', header: 'Timestamp' },
-                ],
-                `audit-logs-${new Date().toISOString().slice(0, 10)}.csv`
-              );
-              toast.success('Audit log exported.');
-            }}
-          />
-        </section>
-
-        <section className="space-y-4">
-          <h3 className="text-lg font-semibold px-1">Compliance Reporting</h3>
-          <ComplianceReports
-            reports={complianceReports}
-            onGenerate={(type) => {
-              toast.info(`Report generation queued: ${type}`);
-            }}
-            onDownload={(id) => {
-              const report = complianceReports.find((r) => r.id === id);
-              if (report?.downloadUrl) {
-                window.open(report.downloadUrl, '_blank', 'noopener,noreferrer');
-              } else {
-                toast.error('No download URL available for this report.');
-              }
-            }}
-          />
-        </section>
-      </div>
 
       {/* KYC Review Modal */}
       <Dialog open={isReviewOpen} onOpenChange={setIsReviewOpen}>
@@ -506,19 +557,19 @@ export default function CompliancePage() {
           
           {selectedApp && (
             <div className="space-y-6 py-4">
-              <div className="flex items-center gap-4 p-4 bg-slate-50 rounded-lg border border-slate-100">
+              <div className="flex items-center gap-4 p-4 bg-muted/50 rounded-lg border border-border">
                 <div className="h-12 w-12 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-700 font-bold text-lg">
                   {selectedApp.customerName?.[0] || 'U'}
                 </div>
                 <div>
-                  <h4 className="font-semibold text-slate-900">{selectedApp.customerName || 'Unknown User'}</h4>
-                  <p className="text-sm text-slate-500">{selectedApp.email || `User ID: ${selectedApp.customerId}`}</p>
-                  <p className="text-xs text-slate-400 mt-1">Submitted: {new Date(selectedApp.submittedAt).toLocaleDateString()}</p>
+                  <h4 className="font-semibold text-foreground">{selectedApp.customerName || 'Unknown User'}</h4>
+                  <p className="text-sm text-muted-foreground">{selectedApp.email || `User ID: ${selectedApp.customerId}`}</p>
+                  <p className="text-xs text-muted-foreground mt-1">Submitted: {new Date(selectedApp.submittedAt).toLocaleDateString()}</p>
                 </div>
               </div>
 
               <div className="space-y-3">
-                <h5 className="text-sm font-medium text-slate-900">Submitted Documents</h5>
+                <h5 className="text-sm font-medium text-foreground">Submitted Documents</h5>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                    {/* Mock documents if none exist */}
                    {(selectedApp.documents && selectedApp.documents.length > 0) ? (
@@ -532,14 +583,14 @@ export default function CompliancePage() {
                           href={fullUrl} 
                           target="_blank" 
                           rel="noopener noreferrer"
-                          className="flex items-center gap-3 p-3 border rounded-lg hover:bg-slate-50 transition-colors cursor-pointer group no-underline"
+                          className="flex items-center gap-3 p-3 border rounded-lg hover:bg-muted transition-colors cursor-pointer group no-underline"
                         >
                           <FileText className="text-indigo-500" />
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium truncate text-slate-900">{filename}</p>
-                            <p className="text-xs text-slate-500">{doc.type}</p>
+                            <p className="text-sm font-medium truncate text-foreground">{filename}</p>
+                            <p className="text-xs text-muted-foreground">{doc.type}</p>
                           </div>
-                          <Download size={16} className="text-slate-400 group-hover:text-slate-600" />
+                          <Download size={16} className="text-muted-foreground group-hover:text-foreground" />
                         </a>
                       )})
                    ) : (

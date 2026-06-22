@@ -2,6 +2,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { CustomerDetail } from '@/components/customers/CustomerDetail';
 import { CustomerList } from '@/components/customers/CustomerList';
 import { KYCStatus, AccountStatus, type Customer } from '@/components/customers/types';
@@ -20,19 +21,19 @@ import {
   createUser,
   getUserDevices,
   type User,
-  type AuditLog,
   type UserDevice,
 } from '@/lib/api';
 import { linkOrCreateCaseAndAppendNote } from '@/lib/caseLinking';
 import { toast } from "sonner";
 import { MonitoringLayout } from '@/components/monitoring/MonitoringLayout';
 import { DetailDrawer } from '@/components/monitoring/DetailDrawer';
+import { DebouncedSearchInput } from '@/components/enterprise/DebouncedSearchInput';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { downloadCsv } from '@/lib/csv';
 import { Button as CustomButton } from '@/components/customers/Button';
-import { mapAccount, mapKYC, mapUserToCustomer } from '@/lib/mappers/users';
+import { mapUserToCustomer } from '@/lib/mappers/users';
+import { buildCustomerDetail, refreshCustomerTimeline } from '@/lib/mappers/customerDetail';
 
 function messageFromPayload(data: unknown, fallback: string): string {
   if (data && typeof data === 'object') {
@@ -50,6 +51,7 @@ type DeleteUserResult = {
 };
 
 export default function UsersPage() {
+  const searchParams = useSearchParams();
   const { isAuthenticated, isLoading: sessionLoading } = useSession();
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -128,6 +130,13 @@ export default function UsersPage() {
     fetchUsers();
   }, [sessionLoading, isAuthenticated, page, limit, apiFilters]);
 
+  useEffect(() => {
+    const userId = searchParams.get('userId')?.trim();
+    if (userId) {
+      setSelectedCustomerId(userId);
+    }
+  }, [searchParams]);
+
   // Handle selection
   useEffect(() => {
     if (!selectedCustomerId) {
@@ -161,60 +170,13 @@ export default function UsersPage() {
 
         if (detailRes.data) {
           const u = detailRes.data;
-          // Fetch unified user timeline.
           const timelineResponse = await getUserTimeline(selectedCustomerId);
           const devicesResponse = await getUserDevices(selectedCustomerId);
-          const auditLogs: AuditLog[] = (timelineResponse.data?.items || []).map((item) => ({
-            id: item.id,
-            action: item.action,
-            user_email: item.actor,
-            created_at: item.timestamp,
-            error_message: item.description,
-          }));
-          const devices: UserDevice[] = devicesResponse.data?.devices || [];
-
-          const loginSuccessLogs = auditLogs.filter(log => log.action === 'LOGIN_SUCCESS');
-          const loginFailedLogs = auditLogs.filter(log => log.action === 'LOGIN_FAILED');
-          
-          const ipSet = new Set<string>();
-          auditLogs.forEach(log => {
-            if (log.ip_address) ipSet.add(log.ip_address);
-          });
-
-          const customerDetail: Customer = {
-            id: u.id,
-            firstName: u.first_name || '',
-            lastName: u.last_name || '',
-            email: u.email,
-            role: u.user_type || undefined,
-            phone: u.phone || '',
-            registrationDate: u.created_at,
-            kycStatus: mapKYC(u.kyc_status),
-            accountStatus: mapAccount(u.is_active, u.user_status),
-            riskScore: typeof u.risk_score === 'number' ? Math.min(100, Math.max(0, u.risk_score)) : 0,
-            avatarUrl: '/placeholder-user.jpg',
-            kycDocuments: [],
-            auditLogs: auditLogs.map((log) => ({
-              id: log.id || `LOG-${Date.now()}`,
-              action: log.action || 'UNKNOWN',
-              adminId: log.user_email || 'SYSTEM',
-              timestamp: log.created_at || new Date().toISOString(),
-              reason: log.action === 'LOGIN_SUCCESS' ? `Login from ${log.ip_address}` : log.error_message || '',
-            })),
-            loginAttempts: loginSuccessLogs.length + loginFailedLogs.length,
-            failedLoginAttempts: loginFailedLogs.length,
-            lastLoginAt: loginSuccessLogs[0]?.created_at,
-            lastLoginIP: loginSuccessLogs[0]?.ip_address,
-            uniqueLoginIPs: ipSet.size || undefined,
-            devices,
-            address: {
-              street: '',
-              city: '',
-              country: u.country_code || '',
-              zip: '',
-            },
-          };
-
+          const customerDetail = buildCustomerDetail(
+            u,
+            timelineResponse.data?.items || [],
+            devicesResponse.data?.devices || []
+          );
           setSelectedCustomer(customerDetail);
         } else {
           // Fallback to list data if API fails
@@ -265,17 +227,16 @@ export default function UsersPage() {
       });
 
       // Refresh user data from backend
-      const userResponse = await getUserById(id);
-      if (userResponse.data) {
-        const u = userResponse.data;
-        const updatedCustomer: Customer = mapUserToCustomer(u);
-
-        // Update in list
-        setCustomers(prev => prev.map(c => c.id === id ? updatedCustomer : c));
-        
-        // If this is the selected customer, update the detail view as well
+      const refreshed = await refreshCustomerTimeline(
+        id,
+        getUserTimeline,
+        getUserById,
+        getUserDevices
+      );
+      if (refreshed) {
+        setCustomers(prev => prev.map(c => c.id === id ? refreshed : c));
         if (selectedCustomerId === id) {
-          setSelectedCustomer(updatedCustomer);
+          setSelectedCustomer(refreshed);
         }
       }
     } catch (err: unknown) {
@@ -292,13 +253,16 @@ export default function UsersPage() {
       const response = await updateUserProfile(id, updates);
       const responseData = assertApiOk(response, 'Failed to update profile');
       toast.success(messageFromPayload(responseData, 'Profile updated successfully'));
-      const userResponse = await getUserById(id);
-      if (userResponse.data) {
-        const u = userResponse.data;
-        const updatedCustomer: Customer = mapUserToCustomer(u);
-        setCustomers(prev => prev.map(c => (c.id === id ? updatedCustomer : c)));
+      const refreshed = await refreshCustomerTimeline(
+        id,
+        getUserTimeline,
+        getUserById,
+        getUserDevices
+      );
+      if (refreshed) {
+        setCustomers(prev => prev.map(c => (c.id === id ? refreshed : c)));
         if (selectedCustomerId === id) {
-          setSelectedCustomer(updatedCustomer);
+          setSelectedCustomer(refreshed);
         }
       }
     } catch (err: unknown) {
@@ -315,11 +279,17 @@ export default function UsersPage() {
       const response = await updateUserRole(id, role, reason);
       const responseData = assertApiOk(response, 'Failed to update role');
       toast.success(messageFromPayload(responseData, 'User role updated successfully'));
-      const userResponse = await getUserById(id);
-      if (userResponse.data) {
-        const u = userResponse.data;
-        const updatedCustomer: Customer = mapUserToCustomer(u);
-        setCustomers(prev => prev.map(c => (c.id === id ? updatedCustomer : c)));
+      const refreshed = await refreshCustomerTimeline(
+        id,
+        getUserTimeline,
+        getUserById,
+        getUserDevices
+      );
+      if (refreshed) {
+        setCustomers(prev => prev.map(c => (c.id === id ? refreshed : c)));
+        if (selectedCustomerId === id) {
+          setSelectedCustomer(refreshed);
+        }
       }
     } catch (err: unknown) {
       console.error('Failed to update role:', err);
@@ -405,7 +375,7 @@ export default function UsersPage() {
 
   if (loading && customers.length === 0) {
     return (
-      <div className="min-h-screen bg-neutral-light-bg dark:bg-neutral-dark-bg flex items-center justify-center">
+      <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
           <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-[#448a33] mb-4"></div>
           <p className="text-sm text-gray-600 dark:text-gray-400">Loading users...</p>
@@ -417,99 +387,78 @@ export default function UsersPage() {
   return (
     <>
       <MonitoringLayout
-        title="Users & Accounts"
-        subtitle="Monitor customers like a bank: identity, KYC, risk, balances, and activity."
+        breadcrumbs={[
+          { label: 'Admin', href: '/' },
+          { label: 'Users' },
+        ]}
+        title="Users & accounts"
+        subtitle="Select a user for profile, KYC, and controls."
+        headerActions={
+          <CustomButton
+            variant="outline"
+            size="xs"
+            onClick={handleExportCSV}
+            disabled={customers.length === 0}
+          >
+            Export CSV
+          </CustomButton>
+        }
         filters={
           <>
-            {error && (
-              <Card className="border-rose-200 bg-rose-50/60">
-                <CardHeader>
-                  <CardTitle className="text-sm">Error</CardTitle>
-                </CardHeader>
-                <CardContent className="text-xs text-rose-700">{error}</CardContent>
-              </Card>
-            )}
-
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm">Filters</CardTitle>
-                <CustomButton 
-                    variant="outline" 
-                    size="xs" 
-                    onClick={handleExportCSV}
-                    disabled={customers.length === 0}
-                >
-                    Export CSV
-                </CustomButton>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="space-y-2">
-                  <Label htmlFor="search">Search</Label>
-                  <Input
-                    id="search"
-                    placeholder="Search by Email or ID..."
-                    value={filterSearch}
-                    onChange={(e) => {
-                      setFilterSearch(e.target.value);
-                      setPage(1);
-                    }}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="userType">User type</Label>
-                  <Input
-                    id="userType"
-                    placeholder="customer / admin / merchant"
-                    value={filterUserType}
-                    onChange={(e) => {
-                      setFilterUserType(e.target.value);
-                      setPage(1);
-                    }}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="kycStatus">KYC status</Label>
-                  <Input
-                    id="kycStatus"
-                    placeholder="pending / verified / rejected"
-                    value={filterKycStatus}
-                    onChange={(e) => {
-                      setFilterKycStatus(e.target.value);
-                      setPage(1);
-                    }}
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="sortBy">Sort by</Label>
-                    <select
-                      id="sortBy"
-                      className="w-full h-9 px-3 py-1 text-sm border rounded-md bg-transparent focus:ring-1 focus:ring-ring outline-none"
-                      value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value)}
-                    >
-                      <option value="created_at">Joined Date</option>
-                      <option value="email">Email</option>
-                      <option value="first_name">First Name</option>
-                      <option value="last_name">Last Name</option>
-                      <option value="risk_score">Risk Score</option>
-                    </select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="sortDir">Direction</Label>
-                    <select
-                      id="sortDir"
-                      className="w-full h-9 px-3 py-1 text-sm border rounded-md bg-transparent focus:ring-1 focus:ring-ring outline-none"
-                      value={sortDir}
-                      onChange={(e) => setSortDir(e.target.value)}
-                    >
-                      <option value="DESC">Descending</option>
-                      <option value="ASC">Ascending</option>
-                    </select>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+            {error ? (
+              <span className="text-xs text-rose-600">{error}</span>
+            ) : null}
+            <DebouncedSearchInput
+              id="search"
+              placeholder="Search email or ID…"
+              value={filterSearch}
+              onDebouncedChange={(value) => {
+                setFilterSearch(value);
+                setPage(1);
+              }}
+              className="h-8 w-[180px]"
+            />
+            <Input
+              id="userType"
+              placeholder="User type"
+              value={filterUserType}
+              onChange={(e) => {
+                setFilterUserType(e.target.value);
+                setPage(1);
+              }}
+              className="h-8 w-[130px]"
+            />
+            <Input
+              id="kycStatus"
+              placeholder="KYC status"
+              value={filterKycStatus}
+              onChange={(e) => {
+                setFilterKycStatus(e.target.value);
+                setPage(1);
+              }}
+              className="h-8 w-[130px]"
+            />
+            <select
+              id="sortBy"
+              className="h-8 rounded-md border bg-background px-2 text-sm outline-none focus:ring-1 focus:ring-ring"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+            >
+              <option value="created_at">Joined date</option>
+              <option value="email">Email</option>
+              <option value="first_name">First name</option>
+              <option value="last_name">Last name</option>
+              <option value="risk_score">Risk score</option>
+            </select>
+            <select
+              id="sortDir"
+              className="h-8 rounded-md border bg-background px-2 text-sm outline-none focus:ring-1 focus:ring-ring"
+              value={sortDir}
+              onChange={(e) => setSortDir(e.target.value)}
+            >
+              <option value="DESC">Desc</option>
+              <option value="ASC">Asc</option>
+            </select>
           </>
         }
       >
@@ -524,6 +473,7 @@ export default function UsersPage() {
           total={total}
           limit={limit}
           onPageChange={setPage}
+          serverSide
         />
       </MonitoringLayout>
 

@@ -1,0 +1,58 @@
+{
+  "Sidebar": {
+    "footer": "VaultString Admin Console",
+    "groups": {
+      "overview": "Bayyini",
+      "operations": "Ayyuka",
+      "riskOps": "Haɗari da bin doka",
+      "usersAccounts": "Masu amfani da wallets",
+      "finance": "Motsin kuɗi"
+    },
+    "items": {
+      "operationsDashboard": "Allon aikin aiki",
+      "notifications": "Sanarwa",
+      "operationsQueue": "Operations queue",
+      "reports": "Reports",
+      "securityCenter": "Security center",
+      "investigationCases": "Investigation cases",
+      "compliance": "Compliance",
+      "auditLog": "Audit log",
+      "allCustomers": "Duk abokan ciniki",
+      "merchants": "Merchants",
+      "wallets": "Wallets",
+      "transactions": "Ma’amaloli",
+      "banking": "Banking",
+      "fxRates": "FX rates",
+      "blockchainLedger": "Blockchain ledger"
+    }
+  },
+  "Table": {
+    "actions": "Ayyuka",
+    "status": "Status",
+    "viewReceipt": "View receipt",
+    "viewProof": "View proof",
+    "archive": "Archive",
+    "loading": "Loading…"
+  },
+  "Empty": {
+    "noEvents": "Babu abubuwan da aka samu.",
+    "noNotifications": "No notifications found",
+    "noUnreadAlerts": "No unread alerts.",
+    "noCustomers": "Babu abokan ciniki da aka samu",
+    "noWallets": "Babu wallets da aka samu",
+    "noTransactions": "No transactions for this wallet",
+    "noCases": "No cases found",
+    "noAuditLogs": "No audit logs found.",
+    "noSecurityLogs": "No security logs recorded for this filter.",
+    "noActiveAlerts": "No active alerts",
+    "noPlatformActivity": "No recent platform activity recorded.",
+    "noProofData": "No proof data available.",
+    "noRates": "No rates available",
+    "noEventsYet": "No events yet.",
+    "noRelatedEvents": "No related events available from the loaded audit window."
+  },
+  "Drawer": {
+    "relatedActions": "Related actions",
+    "close": "Close"
+  }
+}

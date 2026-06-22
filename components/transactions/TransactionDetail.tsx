@@ -24,6 +24,8 @@ interface TransactionDetailProps {
   onFlag: () => void;
   onReverse: () => void;
   onInvestigate: () => void;
+  onApprove?: () => void;
+  onReject?: () => void;
   formatAmount: (amount: number) => string;
 }
 
@@ -32,11 +34,14 @@ export const TransactionDetail = ({
   onFlag,
   onReverse,
   onInvestigate,
+  onApprove,
+  onReject,
   formatAmount
 }: TransactionDetailProps) => {
+  const needsApproval = transaction.status === 'Pending' || String(transaction.status).toLowerCase().includes('pending');
   const isSent = transaction.direction === 'sent';
   const Icon = isSent ? ArrowUpRight : ArrowDownLeft;
-  const colorClass = isSent ? "text-rose-500 bg-rose-50" : "text-emerald-500 bg-emerald-50";
+  const colorClass = isSent ? "text-rose-500 bg-rose-50 dark:bg-rose-950/40" : "text-emerald-500 bg-emerald-50 dark:bg-emerald-950/40";
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
@@ -65,7 +70,7 @@ export const TransactionDetail = ({
           </div>
         </div>
         <div className="text-right">
-          <div className="text-2xl font-black tabular-nums text-slate-900 dark:text-slate-100">
+          <div className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
             <span className="text-sm font-normal text-slate-400 mr-1">{transaction.currency}</span>
             {formatAmount(transaction.rawAmount)}
           </div>
@@ -76,11 +81,24 @@ export const TransactionDetail = ({
         </div>
       </div>
 
+      {needsApproval && onApprove && onReject && (
+        <div className="grid grid-cols-2 gap-3">
+          <Button className="gap-2 h-11" onClick={onApprove}>
+            <CheckCircle size={16} />
+            Approve
+          </Button>
+          <Button variant="destructive" className="gap-2 h-11" onClick={onReject}>
+            <XCircle size={16} />
+            Reject
+          </Button>
+        </div>
+      )}
+
       {/* Action Buttons */}
       <div className="grid grid-cols-3 gap-3">
         <Button 
           variant="outline" 
-          className="gap-2 h-11 border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold"
+          className="gap-2 h-11 border-border hover:bg-muted text-foreground font-semibold"
           onClick={onInvestigate}
         >
           <Shield size={16} />
@@ -88,7 +106,7 @@ export const TransactionDetail = ({
         </Button>
         <Button 
           variant="outline" 
-          className="gap-2 h-11 border-slate-200 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-slate-700 font-semibold"
+          className="gap-2 h-11 border-border hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-600 hover:border-rose-200 dark:hover:border-rose-900 text-foreground font-semibold"
           onClick={onFlag}
           disabled={transaction.flagged}
         >
@@ -97,7 +115,7 @@ export const TransactionDetail = ({
         </Button>
         <Button 
           variant="outline" 
-          className="gap-2 h-11 border-slate-200 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-slate-700 font-semibold"
+          className="gap-2 h-11 border-border hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-600 hover:border-rose-200 dark:hover:border-rose-900 text-foreground font-semibold"
           onClick={onReverse}
           disabled={transaction.status !== 'Completed'}
         >
@@ -108,9 +126,9 @@ export const TransactionDetail = ({
 
       <div className="grid grid-cols-2 gap-6">
         {/* Participants */}
-        <Card className="border-slate-100 shadow-none bg-slate-50/50">
+        <Card className="border-border shadow-none bg-muted/30">
           <CardHeader className="pb-2">
-            <CardTitle className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+            <CardTitle className="text-xs font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-2">
               <User size={14} />
               Parties Involved
             </CardTitle>
@@ -142,9 +160,9 @@ export const TransactionDetail = ({
         </Card>
 
         {/* Risk & Compliance */}
-        <Card className="border-slate-100 shadow-none bg-slate-50/50">
+        <Card className="border-border shadow-none bg-muted/30">
           <CardHeader className="pb-2">
-            <CardTitle className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+            <CardTitle className="text-xs font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-2">
               <Shield size={14} />
               Risk Assessment
             </CardTitle>
@@ -153,14 +171,14 @@ export const TransactionDetail = ({
             <div className="flex items-center justify-between">
               <label className="text-[10px] font-bold text-slate-400 uppercase tracking-tighter">Risk Score</label>
               <div className={cn(
-                "text-lg font-black",
+                "text-lg font-semibold",
                 (transaction.riskScore || 0) > 70 ? "text-rose-500" : (transaction.riskScore || 0) > 30 ? "text-amber-500" : "text-emerald-500"
               )}>
                 {transaction.riskScore || 0}/100
               </div>
             </div>
             <div className="space-y-2">
-              <div className="h-2 w-full bg-slate-200 rounded-full overflow-hidden">
+              <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
                 <div 
                   className={cn(
                     "h-full transition-all duration-1000",
@@ -207,20 +225,20 @@ export const TransactionDetail = ({
       </div>
 
       {/* Financial Breakdown */}
-      <Card className="border-slate-100 shadow-none">
+      <Card className="border-border shadow-none">
         <CardHeader className="pb-2">
-          <CardTitle className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+          <CardTitle className="text-xs font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-2">
             <DollarSign size={14} />
             Financial Details
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="flex justify-between text-sm py-1 border-b border-slate-50">
-            <span className="text-slate-500">Gross Amount</span>
+          <div className="flex justify-between text-sm py-1 border-b border-border/60">
+            <span className="text-muted-foreground">Gross Amount</span>
             <span className="font-semibold text-slate-900 dark:text-slate-100">{transaction.currency} {formatAmount(transaction.rawAmount)}</span>
           </div>
-          <div className="flex justify-between text-sm py-1 border-b border-slate-50">
-            <span className="text-slate-500">Transaction Fee</span>
+          <div className="flex justify-between text-sm py-1 border-b border-border/60">
+            <span className="text-muted-foreground">Transaction Fee</span>
             <span className="font-semibold text-rose-500">-{transaction.currency} {formatAmount(transaction.feeAmount || 0)}</span>
           </div>
           <div className="flex justify-between text-base py-2 font-bold">
@@ -236,22 +254,22 @@ export const TransactionDetail = ({
           <FileText size={14} />
           Transaction Timeline
         </h3>
-        <div className="space-y-4 relative before:absolute before:left-2 before:top-2 before:bottom-2 before:w-px before:bg-slate-100">
+        <div className="space-y-4 relative before:absolute before:left-2 before:top-2 before:bottom-2 before:w-px before:bg-border">
           <div className="relative pl-8">
-            <div className="absolute left-0 top-1.5 h-4 w-4 rounded-full border-2 border-emerald-500 bg-white" />
+            <div className="absolute left-0 top-1.5 h-4 w-4 rounded-full border-2 border-emerald-500 bg-background" />
             <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Payment Initiated</div>
             <div className="text-xs text-slate-400">{format(transaction.date, 'MMM dd, HH:mm:ss')}</div>
           </div>
           {transaction.status === 'Completed' && (
             <div className="relative pl-8">
-              <div className="absolute left-0 top-1.5 h-4 w-4 rounded-full border-2 border-emerald-500 bg-white" />
+              <div className="absolute left-0 top-1.5 h-4 w-4 rounded-full border-2 border-emerald-500 bg-background" />
               <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Payment Settled</div>
               <div className="text-xs text-slate-400">{format(transaction.date, 'MMM dd, HH:mm:ss')}</div>
             </div>
           )}
           {transaction.flagged && (
             <div className="relative pl-8">
-              <div className="absolute left-0 top-1.5 h-4 w-4 rounded-full border-2 border-rose-500 bg-white" />
+              <div className="absolute left-0 top-1.5 h-4 w-4 rounded-full border-2 border-rose-500 bg-background" />
               <div className="text-sm font-semibold text-rose-600">Risk Flag Raised</div>
               <div className="text-xs text-slate-400">System automated check</div>
             </div>

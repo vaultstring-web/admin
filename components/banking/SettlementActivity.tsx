@@ -7,7 +7,9 @@ import { SettlementBatch, Corridor } from './types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { OpsDataTable, type OpsColumn } from '@/components/enterprise/OpsDataTable';
+import { OpsTableCell } from '@/components/enterprise/OpsTableCell';
+import { DataTableToolbar } from '@/components/enterprise/DataTableToolbar';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import {
@@ -43,6 +45,19 @@ export const SettlementActivity: React.FC<SettlementActivityProps> = ({
   onViewProof
 }) => {
   const [currency, setCurrency] = useState<'MWK' | 'CNY' | 'ZMW'>('MWK');
+  const [batchSearch, setBatchSearch] = useState('');
+
+  const filteredBatches = useMemo(() => {
+    const q = batchSearch.trim().toLowerCase();
+    if (!q) return batches;
+    return batches.filter(
+      (b) =>
+        b.id.toLowerCase().includes(q) ||
+        (b.corridor || '').toLowerCase().includes(q) ||
+        (b.status || '').toLowerCase().includes(q) ||
+        (b.batchReference || '').toLowerCase().includes(q)
+    );
+  }, [batches, batchSearch]);
 
   const totalPages = Math.ceil(total / limit)
 
@@ -114,13 +129,125 @@ export const SettlementActivity: React.FC<SettlementActivityProps> = ({
     }
   };
 
+  const batchColumns: OpsColumn<SettlementBatch>[] = useMemo(
+    () => [
+      {
+        id: 'id',
+        header: 'Batch',
+        pin: 'left',
+        width: 140,
+        cell: (batch) => (
+          <OpsTableCell mono className="text-xs font-bold text-emerald-600 whitespace-nowrap">
+            {batch.id}
+          </OpsTableCell>
+        ),
+        exportValue: (b) => b.id,
+      },
+      {
+        id: 'date',
+        header: 'Date',
+        width: 100,
+        cell: (batch) => <OpsTableCell mono className="text-[11px] whitespace-nowrap">{batch.date}</OpsTableCell>,
+        exportValue: (b) => b.date,
+      },
+      {
+        id: 'corridor',
+        header: 'Corridor',
+        width: 100,
+        cell: (batch) => (
+          <Badge className={cn('text-[10px] font-bold whitespace-nowrap', getCorridorStyles(batch.corridor))}>
+            {batch.corridor}
+          </Badge>
+        ),
+        exportValue: (b) => b.corridor,
+      },
+      {
+        id: 'volume',
+        header: `Volume (${currency})`,
+        width: 120,
+        cell: (batch) => {
+          const convertedVolume = batch.volume * getConversionRate(batch.currency, currency);
+          return (
+            <OpsTableCell mono className="text-xs font-bold text-right whitespace-nowrap">
+              {convertedVolume.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+            </OpsTableCell>
+          );
+        },
+        exportValue: (b) => b.volume,
+      },
+      {
+        id: 'proof',
+        header: 'Proof',
+        width: 100,
+        cell: (batch) => (
+          <span
+            className={cn(
+              'text-[10px] font-bold whitespace-nowrap',
+              batch.proofReady ? 'text-emerald-600' : 'text-amber-600'
+            )}
+          >
+            {batch.proofReady ? 'Verified' : 'Missing'}
+          </span>
+        ),
+        exportValue: (b) => (b.proofReady ? 'verified' : 'missing'),
+      },
+      {
+        id: 'status',
+        header: 'Status',
+        width: 110,
+        cell: (batch) => {
+          const config = getStatusConfig(batch.status);
+          const StatusIcon = config.icon;
+          return (
+            <span className={cn('inline-flex items-center gap-1 text-[10px] font-bold whitespace-nowrap', config.class)}>
+              <StatusIcon size={10} strokeWidth={3} />
+              {batch.status}
+            </span>
+          );
+        },
+        exportValue: (b) => b.status,
+      },
+      {
+        id: 'actions',
+        header: '',
+        width: 140,
+        pinRight: true,
+        cell: (batch) => (
+          <div className="flex items-center justify-end gap-1">
+            {onViewProof ? (
+              <Button variant="outline" size="sm" className="h-7 text-[10px]" onClick={() => onViewProof(batch.id)}>
+                Proof
+              </Button>
+            ) : null}
+            {batch.status === 'Failed' && onRetryBatch ? (
+              <Button variant="outline" size="sm" className="h-7 text-[10px]" onClick={() => onRetryBatch(batch.id)}>
+                Retry
+              </Button>
+            ) : batch.status === 'Completed' && onReconcileBatch ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                className="h-7 text-[10px]"
+                disabled={!batch.proofReady}
+                onClick={() => onReconcileBatch(batch.id)}
+              >
+                Reconcile
+              </Button>
+            ) : null}
+          </div>
+        ),
+      },
+    ],
+    [currency, rates, onViewProof, onRetryBatch, onReconcileBatch]
+  );
+
   return (
     <Card className="border-none shadow-md bg-white dark:bg-slate-950 ring-1 ring-slate-100 dark:ring-slate-800">
       <CardHeader className="flex flex-col md:flex-row md:items-center justify-between pb-8 space-y-4 md:space-y-0">
         <div className="space-y-1">
           <CardTitle className="text-xl font-bold tracking-tight flex items-center gap-2">
             Settlement Activity
-            <Badge variant="outline" className="text-[10px] text-emerald-600 border-emerald-200 uppercase font-black">Live</Badge>
+            <Badge variant="outline" className="text-[10px] text-emerald-600 border-emerald-200 uppercase font-semibold">Live</Badge>
           </CardTitle>
           <CardDescription className="text-xs">Global funds movement and batch logs</CardDescription>
         </div>
@@ -144,7 +271,7 @@ export const SettlementActivity: React.FC<SettlementActivityProps> = ({
         {/* Expanded Chart Section */}
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-400">Settlement Volume Trend</h3>
+            <h3 className="text-xs font-medium text-muted-foreground text-slate-400">Settlement Volume Trend</h3>
             <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded uppercase">Unit: {currency}</span>
           </div>
           <div className="h-72 w-full">
@@ -210,102 +337,29 @@ export const SettlementActivity: React.FC<SettlementActivityProps> = ({
 
         {/* Table Section */}
         <div className="space-y-4 pt-4">
-          <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-400 px-1">Recent Batches</h3>
-          <div className="rounded-xl border border-slate-100 dark:border-slate-800 overflow-hidden shadow-sm">
-            <Table>
-              <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50 border-b border-slate-100 dark:border-slate-800">
-                <TableRow>
-                  <TableHead className="h-12 text-[10px] font-bold uppercase">Batch ID</TableHead>
-                  <TableHead className="h-12 text-[10px] font-bold uppercase">Corridor</TableHead>
-                  <TableHead className="h-12 text-[10px] font-bold uppercase text-right">Volume ({currency})</TableHead>
-                  <TableHead className="h-12 text-[10px] font-bold uppercase text-center">Proof</TableHead>
-                  <TableHead className="h-12 text-[10px] font-bold uppercase text-center">Status</TableHead>
-                  <TableHead className="h-12 text-[10px] font-bold uppercase text-right"></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {batches.map((batch) => {
-                  const config = getStatusConfig(batch.status);
-                  const StatusIcon = config.icon;
-                  const convertedVolume = batch.volume * getConversionRate(batch.currency, currency);
-                  
-                  return (
-                    <TableRow key={batch.id} className="group hover:bg-emerald-50/30 dark:hover:bg-emerald-900/10 transition-colors border-slate-100 dark:border-slate-800">
-                      <TableCell>
-                        <div className="flex flex-col">
-                          <span className="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400 leading-none mb-1">{batch.id}</span>
-                          <span className="text-[10px] text-slate-400 font-medium">{batch.date}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Badge className={cn("text-[10px] font-bold py-0.5 h-6 px-3 border transition-all", getCorridorStyles(batch.corridor))}>
-                          {batch.corridor}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right font-mono text-sm font-bold tabular-nums">
-                        {convertedVolume.toLocaleString(undefined, { maximumFractionDigits: 0 })}
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <div className={cn(
-                          "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold border whitespace-nowrap",
-                          batch.proofReady
-                            ? "text-emerald-600 bg-emerald-50 border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20"
-                            : "text-amber-600 bg-amber-50 border-amber-100 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20"
-                        )}>
-                          {batch.proofReady ? "Verified" : "Missing proof"}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <div className={cn("inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold border whitespace-nowrap", config.class)}>
-                          <StatusIcon size={10} strokeWidth={3} />
-                          {batch.status}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          {onViewProof ? (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="h-8 text-[10px] font-bold"
-                              onClick={() => onViewProof(batch.id)}
-                            >
-                              <Eye className="h-3.5 w-3.5 mr-1" />
-                              View Proof
-                            </Button>
-                          ) : null}
-                          {batch.status === 'Failed' && onRetryBatch ? (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="h-8 text-[10px] font-bold"
-                              onClick={() => onRetryBatch(batch.id)}
-                            >
-                              Retry
-                            </Button>
-                          ) : batch.status === 'Completed' && onReconcileBatch ? (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              className="h-8 text-[10px] font-bold"
-                              disabled={!batch.proofReady}
-                              onClick={() => onReconcileBatch(batch.id)}
-                            >
-                              Reconcile
-                            </Button>
-                          ) : (
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-emerald-600">
-                              <Download className="h-3.5 w-3.5" />
-                            </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+          <div className="flex flex-col gap-3 px-1 sm:flex-row sm:items-center sm:justify-between">
+            <h3 className="text-xs font-medium text-muted-foreground text-slate-400">Recent Batches</h3>
+            <div className="w-full sm:max-w-xs">
+              <DataTableToolbar
+                searchPlaceholder="Search batch ID, corridor…"
+                searchValue={batchSearch}
+                onSearchChange={setBatchSearch}
+              />
+            </div>
           </div>
+          <OpsDataTable
+            storageKey="settlement-batches-table"
+            columns={batchColumns}
+            data={filteredBatches}
+            getRowKey={(b) => b.id}
+            pageSize={limit}
+            page={page}
+            onPageChange={onPageChange}
+            totalRows={total}
+            defaultDense
+            exportFilename="settlement-batches"
+            emptyMessage="No settlement batches in this window."
+          />
 
           {onPageChange && total > 0 && (
             <div className="flex items-center justify-between px-2">
@@ -360,8 +414,8 @@ function MetricTile({ label, value, subValue, icon: Icon }: MetricTileProps) {
   return (
     <div className="p-4 rounded-xl bg-slate-50/50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 flex items-center justify-between group hover:border-emerald-500/30 transition-all duration-300">
       <div className="space-y-0.5">
-        <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">{label}</p>
-        <p className="text-lg font-black tracking-tight text-slate-900 dark:text-slate-100">{value}</p>
+        <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest">{label}</p>
+        <p className="text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-100">{value}</p>
         {subValue && <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 opacity-80">{subValue}</p>}
       </div>
       <div className="p-2.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform">

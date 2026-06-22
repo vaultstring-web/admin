@@ -34,7 +34,7 @@ export const TransactionVolumeChart = ({ data }: TransactionVolumeChartProps) =>
   };
 
   return (
-    <Card className="border-none shadow-sm bg-card">
+    <Card className="vs-data-card border-none shadow-none">
       <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6">
         <div className="space-y-1">
           <CardTitle className="text-xl font-bold flex items-center gap-2">

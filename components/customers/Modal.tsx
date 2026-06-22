@@ -62,34 +62,34 @@ export const Modal = ({
       }}
     >
       <div
-        className={`absolute inset-0 bg-neutral-light-heading/80 dark:bg-black/90 ${backdropBlur ? 'backdrop-blur-sm' : ''}`}
+        className={`absolute inset-0 bg-black/60 dark:bg-black/80 ${backdropBlur ? 'backdrop-blur-sm' : ''}`}
         aria-hidden="true"
         onClick={onClose}
       />
       <div className="relative z-[201] flex min-h-full items-center justify-center p-4">
-        <div className="w-full max-w-lg overflow-hidden rounded-lg border border-neutral-light-border bg-white text-left shadow-xl dark:border-neutral-dark-border dark:bg-neutral-900">
+        <div className="w-full max-w-lg overflow-hidden rounded-lg border border-border bg-card text-left shadow-xl">
           <div className="px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
             <div className="flex justify-between items-center mb-4">
               <h3
-                className={`text-lg font-medium leading-6 ${type === 'danger' ? 'text-red-600' : 'text-neutral-light-heading dark:text-neutral-dark-heading'}`}
+                className={`text-lg font-medium leading-6 ${type === 'danger' ? 'text-red-600 dark:text-red-400' : 'text-foreground'}`}
                 id="modal-title"
               >
                 {title}
               </h3>
               <button
                 onClick={onClose}
-                className="text-neutral-light-text dark:text-neutral-dark-text hover:text-neutral-light-heading dark:hover:text-neutral-dark-heading focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand-green"
+                className="text-muted-foreground hover:text-foreground focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand-green"
                 aria-label="Close modal"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="mt-2 text-sm text-neutral-light-text dark:text-neutral-dark-text">
+            <div className="mt-2 text-sm text-muted-foreground">
               {children}
             </div>
           </div>
           {footer && (
-            <div className="px-4 py-3 bg-neutral-light-bg/50 dark:bg-neutral-dark-bg/50 sm:px-6 sm:flex sm:flex-row-reverse border-t border-neutral-light-border dark:border-neutral-dark-border">
+            <div className="px-4 py-3 bg-muted/50 sm:px-6 sm:flex sm:flex-row-reverse border-t border-border">
               {footer}
             </div>
           )}

@@ -2,8 +2,15 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Customer, KYCStatus, AccountStatus } from './types';
+import { Customer, KYCStatus, AccountStatus, type UserWorkspaceTab } from './types';
 import { getUserWallets, Wallet } from '@/lib/api';
+import { LedgerIntegrityPanel } from '@/components/wallets/LedgerIntegrityPanel';
+import Link from 'next/link';
+import { ROUTES } from '@/lib/constants';
+import { UserRiskPanel } from '@/components/customers/UserRiskPanel';
+import { ActivityTimeline } from '@/components/audit/ActivityTimeline';
+import { UserActivityTable } from '@/components/audit/UserActivityTable';
+import { formatAccountNumber } from '@/lib/activityInterpreter';
 import { ArrowLeft, CheckCircle, XCircle, ShieldAlert, ShieldCheck, MapPin, Mail, Phone, Calendar, Clock, FileText, AlertTriangle, User, CreditCard, Smartphone } from 'lucide-react';
 import { Badge } from './Badge';
 import { Button } from './Button';
@@ -20,7 +27,7 @@ interface CustomerDetailProps {
 }
 
 export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole, onUpdateProfile, onDelete }: CustomerDetailProps) => {
-  const [activeTab, setActiveTab] = useState<'profile' | 'kyc' | 'history'>('profile');
+  const [activeTab, setActiveTab] = useState<UserWorkspaceTab>('overview');
   
   // Modal States
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
@@ -54,7 +61,7 @@ export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole,
       }
     };
 
-    if (activeTab === 'profile') {
+    if (activeTab === 'overview' || activeTab === 'wallets') {
       fetchWallets();
     }
   }, [customer.id, activeTab]);
@@ -157,16 +164,30 @@ export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole,
     }
   };
 
+  const timelineEvents = customer.timelineEvents || [];
+  const financialEvents = timelineEvents.filter((e) => e.category === 'transaction');
+
+  const workspaceTabs: { id: UserWorkspaceTab; label: string }[] = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'timeline', label: 'Activity Timeline' },
+    { id: 'financial', label: 'Financial Activity' },
+    { id: 'wallets', label: 'Wallets' },
+    { id: 'documents', label: 'Documents / KYC' },
+    { id: 'audit', label: 'Audit History' },
+    { id: 'notes', label: 'Admin Notes' },
+    { id: 'risk', label: 'Risk Flags' },
+  ];
+
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-right-8 duration-500">
       
       {/* Top Nav */}
-      <div className="flex items-center justify-between border-b border-neutral-light-border dark:border-neutral-dark-border pb-4 mb-2">
+      <div className="flex items-center justify-between border-b border-border dark:border-border pb-4 mb-2">
         <Button 
           variant="ghost" 
           onClick={onBack} 
           leftIcon={<ArrowLeft className="w-4 h-4"/>}
-          className="text-neutral-light-text dark:text-neutral-dark-text hover:text-neutral-light-heading dark:hover:text-neutral-dark-heading"
+          className="text-muted-foreground dark:text-muted-foreground hover:text-foreground dark:hover:text-foreground"
         >
           Back to List
         </Button>
@@ -211,20 +232,20 @@ export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole,
       </div>
 
       {/* Header Card */}
-      <div className="bg-white dark:bg-neutral-dark-surface border border-neutral-light-border dark:border-neutral-dark-border rounded-xl p-8 shadow-sm overflow-hidden relative">
+      <div className="bg-white dark:bg-card border border-border dark:border-border rounded-xl p-5 shadow-sm overflow-hidden relative">
         {/* Background Accent */}
         <div className="absolute top-0 right-0 w-32 h-32 bg-brand-green/5 -mr-16 -mt-16 rounded-full blur-3xl pointer-events-none"></div>
         
-        <div className="flex flex-col md:flex-row gap-8 items-start relative z-10">
-          <div className="w-28 h-28 flex items-center justify-center rounded-2xl border border-neutral-light-border dark:border-neutral-dark-border bg-neutral-light-bg dark:bg-neutral-dark-bg shadow-inner shrink-0">
-            <User className="w-14 h-14 text-neutral-light-text/40 dark:text-neutral-dark-text/40" />
+        <div className="flex flex-col md:flex-row gap-5 items-start relative z-10">
+          <div className="w-20 h-20 flex items-center justify-center rounded-xl border border-border dark:border-border bg-muted dark:bg-muted shadow-inner shrink-0">
+            <User className="w-10 h-10 text-muted-foreground/40 dark:text-muted-foreground/40" />
           </div>
           
           <div className="flex-1 w-full">
             <div className="flex flex-col sm:flex-row sm:items-center gap-4 justify-between w-full">
               <div>
                 <div className="flex items-center gap-3 flex-wrap">
-                  <h1 className="text-3xl font-extrabold text-neutral-light-heading dark:text-neutral-dark-heading tracking-tight">
+                  <h1 className="text-2xl font-semibold text-foreground dark:text-foreground tracking-tight">
                     {customer.firstName} {customer.lastName}
                   </h1>
                   <div className="flex gap-2">
@@ -232,57 +253,57 @@ export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole,
                     <Badge status={customer.accountStatus} type="account" />
                   </div>
                 </div>
-                <div className="flex items-center gap-2 text-neutral-light-text dark:text-neutral-dark-text font-mono text-xs mt-2 bg-neutral-light-bg dark:bg-neutral-dark-bg w-fit px-2 py-1 rounded border border-neutral-light-border dark:border-neutral-dark-border">
+                <div className="flex items-center gap-2 text-muted-foreground dark:text-muted-foreground font-mono text-xs mt-2 bg-muted dark:bg-muted w-fit px-2 py-1 rounded border border-border dark:border-border">
                   <span className="opacity-50 select-none">ID:</span>
                   <span className="select-all">{customer.id}</span>
                 </div>
               </div>
 
               <div className="flex flex-col items-end gap-2">
-                <div className="bg-neutral-light-bg dark:bg-neutral-dark-bg p-4 rounded-xl border border-neutral-light-border dark:border-neutral-dark-border shadow-sm min-w-[140px] text-center">
-                  <div className="text-[10px] font-bold text-neutral-light-text dark:text-neutral-dark-text uppercase tracking-[0.2em] mb-1">Risk Profile</div>
-                  <div className={`text-4xl font-black ${customer.riskScore > 70 ? 'text-red-600' : customer.riskScore > 30 ? 'text-yellow-600' : 'text-green-600'}`}>
-                    {customer.riskScore}<span className="text-lg opacity-30">/100</span>
+                <div className="bg-muted dark:bg-muted p-3 rounded-lg border border-border dark:border-border shadow-sm min-w-[120px] text-center">
+                  <div className="text-[10px] font-medium text-muted-foreground dark:text-muted-foreground uppercase tracking-wide mb-1">Risk Profile</div>
+                  <div className={`text-2xl font-semibold tabular-nums ${customer.riskScore > 70 ? 'text-red-600' : customer.riskScore > 30 ? 'text-yellow-600' : 'text-green-600'}`}>
+                    {customer.riskScore}<span className="text-sm opacity-40">/100</span>
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mt-8 pt-8 border-t border-neutral-light-border/50 dark:border-neutral-dark-border/50">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-5 pt-5 border-t border-border/50 dark:border-border/50">
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-neutral-light-bg dark:bg-neutral-dark-bg border border-neutral-light-border dark:border-neutral-dark-border">
-                  <Mail className="w-4 h-4 text-neutral-light-text dark:text-neutral-dark-text opacity-70"/>
+                <div className="p-2 rounded-lg bg-muted dark:bg-muted border border-border dark:border-border">
+                  <Mail className="w-4 h-4 text-muted-foreground dark:text-muted-foreground opacity-70"/>
                 </div>
                 <div>
-                  <div className="text-[10px] font-bold text-neutral-light-text/50 uppercase tracking-wider">Email Address</div>
-                  <div className="text-sm font-semibold text-neutral-light-heading dark:text-neutral-dark-heading truncate max-w-[180px]">{customer.email}</div>
+                  <div className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-wider">Email Address</div>
+                  <div className="text-sm font-semibold text-foreground dark:text-foreground truncate max-w-[180px]">{customer.email}</div>
                 </div>
               </div>
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-neutral-light-bg dark:bg-neutral-dark-bg border border-neutral-light-border dark:border-neutral-dark-border">
-                  <Phone className="w-4 h-4 text-neutral-light-text dark:text-neutral-dark-text opacity-70"/>
+                <div className="p-2 rounded-lg bg-muted dark:bg-muted border border-border dark:border-border">
+                  <Phone className="w-4 h-4 text-muted-foreground dark:text-muted-foreground opacity-70"/>
                 </div>
                 <div>
-                  <div className="text-[10px] font-bold text-neutral-light-text/50 uppercase tracking-wider">Phone Number</div>
-                  <div className="text-sm font-semibold text-neutral-light-heading dark:text-neutral-dark-heading">{customer.phone}</div>
+                  <div className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-wider">Phone Number</div>
+                  <div className="text-sm font-semibold text-foreground dark:text-foreground">{customer.phone}</div>
                 </div>
               </div>
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-neutral-light-bg dark:bg-neutral-dark-bg border border-neutral-light-border dark:border-neutral-dark-border">
-                  <MapPin className="w-4 h-4 text-neutral-light-text dark:text-neutral-dark-text opacity-70"/>
+                <div className="p-2 rounded-lg bg-muted dark:bg-muted border border-border dark:border-border">
+                  <MapPin className="w-4 h-4 text-muted-foreground dark:text-muted-foreground opacity-70"/>
                 </div>
                 <div>
-                  <div className="text-[10px] font-bold text-neutral-light-text/50 uppercase tracking-wider">Location</div>
-                  <div className="text-sm font-semibold text-neutral-light-heading dark:text-neutral-dark-heading">{customer.address.city}, {customer.address.country}</div>
+                  <div className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-wider">Location</div>
+                  <div className="text-sm font-semibold text-foreground dark:text-foreground">{customer.address.city}, {customer.address.country}</div>
                 </div>
               </div>
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-neutral-light-bg dark:bg-neutral-dark-bg border border-neutral-light-border dark:border-neutral-dark-border">
-                  <Calendar className="w-4 h-4 text-neutral-light-text dark:text-neutral-dark-text opacity-70"/>
+                <div className="p-2 rounded-lg bg-muted dark:bg-muted border border-border dark:border-border">
+                  <Calendar className="w-4 h-4 text-muted-foreground dark:text-muted-foreground opacity-70"/>
                 </div>
                 <div>
-                  <div className="text-[10px] font-bold text-neutral-light-text/50 uppercase tracking-wider">Registration</div>
-                  <div className="text-sm font-semibold text-neutral-light-heading dark:text-neutral-dark-heading">{new Date(customer.registrationDate).toLocaleDateString()}</div>
+                  <div className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-wider">Registration</div>
+                  <div className="text-sm font-semibold text-foreground dark:text-foreground">{new Date(customer.registrationDate).toLocaleDateString()}</div>
                 </div>
               </div>
             </div>
@@ -292,15 +313,15 @@ export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole,
 
       {/* System Actions & Role Control */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="bg-neutral-light-bg/50 dark:bg-neutral-dark-bg/20 border border-neutral-light-border dark:border-neutral-dark-border rounded-xl p-6">
+        <div className="bg-muted/50 dark:bg-muted/20 border border-border dark:border-border rounded-xl p-6">
           <div className="flex items-center gap-2 mb-4">
             <ShieldCheck className="w-4 h-4 text-brand-green" />
-            <h3 className="text-xs font-bold text-neutral-light-heading dark:text-neutral-dark-heading uppercase tracking-[0.2em]">Role & Permissions</h3>
+            <h3 className="text-xs font-bold text-foreground dark:text-foreground uppercase tracking-[0.2em]">Role & Permissions</h3>
           </div>
           <div className="flex flex-col sm:flex-row items-center gap-3">
             <div className="relative flex-1 w-full">
               <select
-                className="w-full appearance-none text-sm font-medium border border-neutral-light-border dark:border-neutral-dark-border rounded-lg bg-white dark:bg-neutral-dark-surface text-neutral-light-heading dark:text-neutral-dark-heading px-4 py-2.5 pr-10 focus:ring-2 focus:ring-brand-green/20 focus:border-brand-green outline-none transition-all shadow-sm"
+                className="w-full appearance-none text-sm font-medium border border-border dark:border-border rounded-lg bg-white dark:bg-card text-foreground dark:text-foreground px-4 py-2.5 pr-10 focus:ring-2 focus:ring-brand-green/20 focus:border-brand-green outline-none transition-all shadow-sm"
                 value={selectedRole}
                 onChange={(e) => setSelectedRole(e.target.value)}
                 aria-label="User role"
@@ -326,21 +347,21 @@ export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole,
           </div>
         </div>
 
-        <div className="bg-neutral-light-bg/50 dark:bg-neutral-dark-bg/20 border border-neutral-light-border dark:border-neutral-dark-border rounded-xl p-6">
+        <div className="bg-muted/50 dark:bg-muted/20 border border-border dark:border-border rounded-xl p-6">
           <div className="flex items-center gap-2 mb-4">
-            <User className="w-4 h-4 text-neutral-light-text" />
-            <h3 className="text-xs font-bold text-neutral-light-heading dark:text-neutral-dark-heading uppercase tracking-[0.2em]">Profile Management</h3>
+            <User className="w-4 h-4 text-muted-foreground" />
+            <h3 className="text-xs font-bold text-foreground dark:text-foreground uppercase tracking-[0.2em]">Profile Management</h3>
           </div>
           <div className="flex gap-3">
             <Button 
               variant="outline" 
-              className="flex-1 font-bold border-neutral-light-border dark:border-neutral-dark-border bg-white dark:bg-neutral-dark-surface"
+              className="flex-1 font-bold border-border dark:border-border bg-white dark:bg-card"
               onClick={() => setEditMode(v => !v)}
             >
               {editMode ? 'Cancel Edit' : 'Modify Core Profile'}
             </Button>
             {customer.role && (
-              <div className="hidden sm:flex items-center px-4 bg-brand-green/10 text-brand-green rounded-lg border border-brand-green/20 text-xs font-black uppercase tracking-widest">
+              <div className="hidden sm:flex items-center px-4 bg-brand-green/10 text-brand-green rounded-lg border border-brand-green/20 text-xs font-semibold uppercase tracking-widest">
                 {String(customer.role)}
               </div>
             )}
@@ -348,38 +369,57 @@ export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole,
         </div>
       </div>
 
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="rounded-lg border bg-white dark:bg-card px-4 py-3">
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Account</p>
+          <p className="font-mono text-sm font-semibold mt-1">{formatAccountNumber(customer.id)}</p>
+        </div>
+        <div className="rounded-lg border bg-white dark:bg-card px-4 py-3">
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Wallets</p>
+          <p className="text-sm font-semibold mt-1 tabular-nums">{wallets.length}</p>
+        </div>
+        <div className="rounded-lg border bg-white dark:bg-card px-4 py-3">
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Risk score</p>
+          <p className="text-sm font-semibold mt-1 tabular-nums">{customer.riskScore}</p>
+        </div>
+        <div className="rounded-lg border bg-white dark:bg-card px-4 py-3">
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">KYC / status</p>
+          <p className="text-sm font-semibold mt-1 truncate">{customer.kycStatus} · {customer.accountStatus}</p>
+        </div>
+      </div>
+
       {/* Tabs */}
-      <div className="border-b border-neutral-light-border dark:border-neutral-dark-border mt-4">
-        <nav className="-mb-px flex space-x-10">
-          {(['profile', 'kyc', 'history'] as const).map((tab) => (
+      <div className="border-b border-border dark:border-border mt-2">
+        <nav className="-mb-px flex gap-4 overflow-x-auto">
+          {workspaceTabs.map((tab) => (
             <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
               className={`${
-                activeTab === tab
-                  ? 'border-brand-green text-brand-green border-b-4'
-                  : 'border-transparent text-neutral-light-text dark:text-neutral-dark-text hover:text-neutral-light-heading dark:hover:text-neutral-dark-heading hover:border-neutral-300'
-              } whitespace-nowrap py-4 px-2 font-bold text-sm uppercase tracking-widest transition-all duration-200`}
+                activeTab === tab.id
+                  ? 'border-brand-green text-brand-green border-b-2'
+                  : 'border-transparent text-muted-foreground dark:text-muted-foreground hover:text-foreground dark:hover:text-foreground'
+              } whitespace-nowrap py-3 px-1 text-sm font-medium transition-colors`}
             >
-              {tab === 'kyc' ? 'KYC & Verification' : tab}
+              {tab.label}
             </button>
           ))}
         </nav>
       </div>
 
       {/* Content Area */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         
         {/* Main Content (Left 2/3) */}
         <div className="lg:col-span-2 space-y-8">
           
-          {activeTab === 'profile' && (
+          {activeTab === 'overview' && (
             <>
-            <div className="bg-white dark:bg-neutral-dark-surface border border-neutral-light-border dark:border-neutral-dark-border rounded-xl shadow-sm overflow-hidden">
-              <div className="px-6 py-4 border-b border-neutral-light-border dark:border-neutral-dark-border bg-neutral-light-bg/30 dark:bg-neutral-dark-bg/10 flex items-center justify-between">
-                <h3 className="text-sm font-bold text-neutral-light-heading dark:text-neutral-dark-heading uppercase tracking-wider">Entity Identity</h3>
+            <div className="bg-white dark:bg-card border border-border dark:border-border rounded-xl shadow-sm overflow-hidden">
+              <div className="px-6 py-4 border-b border-border dark:border-border bg-muted/30 dark:bg-muted/10 flex items-center justify-between">
+                <h3 className="text-sm font-bold text-foreground dark:text-foreground uppercase tracking-wider">Entity Identity</h3>
                 {!editMode && (
-                  <div className="flex items-center gap-2 text-[10px] font-black text-neutral-400 uppercase">
+                  <div className="flex items-center gap-2 text-[10px] font-semibold text-neutral-400 uppercase">
                     <ShieldCheck className="w-3 h-3" /> System Verified
                   </div>
                 )}
@@ -388,30 +428,30 @@ export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole,
                 {editMode ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                     <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold text-neutral-light-text/60 uppercase tracking-widest ml-1">First Name</label>
-                      <input className="w-full border border-neutral-light-border dark:border-neutral-dark-border rounded-lg px-4 py-2.5 bg-white dark:bg-neutral-dark-bg text-neutral-light-heading dark:text-neutral-dark-heading focus:ring-2 focus:ring-brand-green/20 outline-none transition-all font-medium" value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+                      <label className="text-[10px] font-bold text-muted-foreground/60 uppercase tracking-widest ml-1">First Name</label>
+                      <input className="w-full border border-border dark:border-border rounded-lg px-4 py-2.5 bg-white dark:bg-muted text-foreground dark:text-foreground focus:ring-2 focus:ring-brand-green/20 outline-none transition-all font-medium" value={firstName} onChange={(e) => setFirstName(e.target.value)} />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold text-neutral-light-text/60 uppercase tracking-widest ml-1">Last Name</label>
-                      <input className="w-full border border-neutral-light-border dark:border-neutral-dark-border rounded-lg px-4 py-2.5 bg-white dark:bg-neutral-dark-bg text-neutral-light-heading dark:text-neutral-dark-heading focus:ring-2 focus:ring-brand-green/20 outline-none transition-all font-medium" value={lastName} onChange={(e) => setLastName(e.target.value)} />
+                      <label className="text-[10px] font-bold text-muted-foreground/60 uppercase tracking-widest ml-1">Last Name</label>
+                      <input className="w-full border border-border dark:border-border rounded-lg px-4 py-2.5 bg-white dark:bg-muted text-foreground dark:text-foreground focus:ring-2 focus:ring-brand-green/20 outline-none transition-all font-medium" value={lastName} onChange={(e) => setLastName(e.target.value)} />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold text-neutral-light-text/60 uppercase tracking-widest ml-1">Primary Email</label>
-                      <input className="w-full border border-neutral-light-border dark:border-neutral-dark-border rounded-lg px-4 py-2.5 bg-white dark:bg-neutral-dark-bg text-neutral-light-heading dark:text-neutral-dark-heading focus:ring-2 focus:ring-brand-green/20 outline-none transition-all font-medium" value={email} onChange={(e) => setEmail(e.target.value)} />
+                      <label className="text-[10px] font-bold text-muted-foreground/60 uppercase tracking-widest ml-1">Primary Email</label>
+                      <input className="w-full border border-border dark:border-border rounded-lg px-4 py-2.5 bg-white dark:bg-muted text-foreground dark:text-foreground focus:ring-2 focus:ring-brand-green/20 outline-none transition-all font-medium" value={email} onChange={(e) => setEmail(e.target.value)} />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold text-neutral-light-text/60 uppercase tracking-widest ml-1">Phone Number</label>
-                      <input className="w-full border border-neutral-light-border dark:border-neutral-dark-border rounded-lg px-4 py-2.5 bg-white dark:bg-neutral-dark-bg text-neutral-light-heading dark:text-neutral-dark-heading focus:ring-2 focus:ring-brand-green/20 outline-none transition-all font-medium" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                      <label className="text-[10px] font-bold text-muted-foreground/60 uppercase tracking-widest ml-1">Phone Number</label>
+                      <input className="w-full border border-border dark:border-border rounded-lg px-4 py-2.5 bg-white dark:bg-muted text-foreground dark:text-foreground focus:ring-2 focus:ring-brand-green/20 outline-none transition-all font-medium" value={phone} onChange={(e) => setPhone(e.target.value)} />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold text-neutral-light-text/60 uppercase tracking-widest ml-1">Country Code</label>
-                      <input className="w-full border border-neutral-light-border dark:border-neutral-dark-border rounded-lg px-4 py-2.5 bg-white dark:bg-neutral-dark-bg text-neutral-light-heading dark:text-neutral-dark-heading focus:ring-2 focus:ring-brand-green/20 outline-none transition-all font-medium" value={country} onChange={(e) => setCountry(e.target.value)} />
+                      <label className="text-[10px] font-bold text-muted-foreground/60 uppercase tracking-widest ml-1">Country Code</label>
+                      <input className="w-full border border-border dark:border-border rounded-lg px-4 py-2.5 bg-white dark:bg-muted text-foreground dark:text-foreground focus:ring-2 focus:ring-brand-green/20 outline-none transition-all font-medium" value={country} onChange={(e) => setCountry(e.target.value)} />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold text-neutral-light-text/60 uppercase tracking-widest ml-1">Security Update (Password)</label>
+                      <label className="text-[10px] font-bold text-muted-foreground/60 uppercase tracking-widest ml-1">Security Update (Password)</label>
                       <input 
                         type="password"
-                        className="w-full border border-neutral-light-border dark:border-neutral-dark-border rounded-lg px-4 py-2.5 bg-white dark:bg-neutral-dark-bg text-neutral-light-heading dark:text-neutral-dark-heading focus:ring-2 focus:ring-brand-green/20 outline-none transition-all font-medium" 
+                        className="w-full border border-border dark:border-border rounded-lg px-4 py-2.5 bg-white dark:bg-muted text-foreground dark:text-foreground focus:ring-2 focus:ring-brand-green/20 outline-none transition-all font-medium" 
                         value={password} 
                         onChange={(e) => setPassword(e.target.value)} 
                         placeholder="••••••••••••"
@@ -420,7 +460,7 @@ export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole,
                     <div className="sm:col-span-2 pt-4 flex gap-3">
                       <Button 
                         variant="primary" 
-                        className="flex-1 font-black uppercase tracking-[0.2em] h-[48px]"
+                        className="flex-1 font-semibold uppercase tracking-[0.2em] h-[48px]"
                         onClick={async () => {
                           if (!onUpdateProfile) return;
                           await onUpdateProfile(customer.id, { 
@@ -448,21 +488,21 @@ export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole,
                   </div>
                 ) : (
                   <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-12 gap-y-8">
-                    <div className="border-l-2 border-neutral-light-border dark:border-neutral-dark-border pl-4">
-                      <dt className="text-[10px] font-bold text-neutral-light-text/50 uppercase tracking-widest mb-1">Legal Full Name</dt>
-                      <dd className="text-lg font-bold text-neutral-light-heading dark:text-neutral-dark-heading">{customer.firstName} {customer.lastName}</dd>
+                    <div className="border-l-2 border-border dark:border-border pl-4">
+                      <dt className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-widest mb-1">Legal Full Name</dt>
+                      <dd className="text-lg font-bold text-foreground dark:text-foreground">{customer.firstName} {customer.lastName}</dd>
                     </div>
-                    <div className="border-l-2 border-neutral-light-border dark:border-neutral-dark-border pl-4">
-                      <dt className="text-[10px] font-bold text-neutral-light-text/50 uppercase tracking-widest mb-1">Birth Record</dt>
-                      <dd className="text-lg font-bold text-neutral-light-heading dark:text-neutral-dark-heading">Jan 12, 1985 <span className="text-xs font-normal opacity-50 ml-2">(39y)</span></dd>
+                    <div className="border-l-2 border-border dark:border-border pl-4">
+                      <dt className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-widest mb-1">Birth Record</dt>
+                      <dd className="text-lg font-bold text-foreground dark:text-foreground">Not on file</dd>
                     </div>
-                    <div className="border-l-2 border-neutral-light-border dark:border-neutral-dark-border pl-4">
-                      <dt className="text-[10px] font-bold text-neutral-light-text/50 uppercase tracking-widest mb-1">Citizenship</dt>
-                      <dd className="text-lg font-bold text-neutral-light-heading dark:text-neutral-dark-heading">{customer.address.country}</dd>
+                    <div className="border-l-2 border-border dark:border-border pl-4">
+                      <dt className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-widest mb-1">Citizenship</dt>
+                      <dd className="text-lg font-bold text-foreground dark:text-foreground">{customer.address.country}</dd>
                     </div>
-                    <div className="border-l-2 border-neutral-light-border dark:border-neutral-dark-border pl-4">
-                      <dt className="text-[10px] font-bold text-neutral-light-text/50 uppercase tracking-widest mb-1">Registered Address</dt>
-                      <dd className="text-sm font-medium text-neutral-light-heading dark:text-neutral-dark-heading leading-relaxed">
+                    <div className="border-l-2 border-border dark:border-border pl-4">
+                      <dt className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-widest mb-1">Registered Address</dt>
+                      <dd className="text-sm font-medium text-foreground dark:text-foreground leading-relaxed">
                         {customer.address.street}<br/>
                         {customer.address.city}, {customer.address.zip}<br/>
                         {customer.address.country}
@@ -473,10 +513,10 @@ export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole,
               </div>
             </div>
 
-            <div className="bg-white dark:bg-neutral-dark-surface border border-neutral-light-border dark:border-neutral-dark-border rounded-xl shadow-sm overflow-hidden">
-              <div className="px-6 py-4 border-b border-neutral-light-border dark:border-neutral-dark-border bg-neutral-light-bg/30 dark:bg-neutral-dark-bg/10 flex items-center gap-2">
+            <div className="bg-white dark:bg-card border border-border dark:border-border rounded-xl shadow-sm overflow-hidden">
+              <div className="px-6 py-4 border-b border-border dark:border-border bg-muted/30 dark:bg-muted/10 flex items-center gap-2">
                 <CreditCard className="w-4 h-4 text-brand-green" />
-                <h3 className="text-sm font-bold text-neutral-light-heading dark:text-neutral-dark-heading uppercase tracking-wider">Asset Wallets</h3>
+                <h3 className="text-sm font-bold text-foreground dark:text-foreground uppercase tracking-wider">Asset Wallets</h3>
               </div>
               <div className="p-6">
                 {walletsLoading ? (
@@ -487,39 +527,39 @@ export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole,
                 ) : wallets.length > 0 ? (
                   <div className="grid grid-cols-1 gap-4">
                     {wallets.map((w, idx) => (
-                      <div key={w.id || idx} className="flex flex-col sm:flex-row justify-between items-start sm:items-center p-5 rounded-xl border border-neutral-light-border dark:border-neutral-dark-border bg-neutral-light-bg/20 dark:bg-neutral-dark-bg/10 hover:border-brand-green/30 transition-colors group gap-4">
+                      <div key={w.id || idx} className="flex flex-col sm:flex-row justify-between items-start sm:items-center p-5 rounded-xl border border-border dark:border-border bg-muted/20 dark:bg-muted/10 hover:border-brand-green/30 transition-colors group gap-4">
                         <div className="flex items-center gap-4">
-                          <div className="w-10 h-10 rounded-lg bg-white dark:bg-neutral-800 border border-neutral-light-border dark:border-neutral-dark-border flex items-center justify-center font-black text-xs group-hover:bg-brand-green group-hover:text-white group-hover:border-brand-green transition-all shadow-sm">
+                          <div className="w-10 h-10 rounded-lg bg-white dark:bg-neutral-800 border border-border dark:border-border flex items-center justify-center font-semibold text-xs group-hover:bg-brand-green group-hover:text-white group-hover:border-brand-green transition-all shadow-sm">
                             {w.currency?.substring(0, 3).toUpperCase() || 'SYS'}
                           </div>
                           <div>
-                            <div className="font-mono text-sm font-bold text-neutral-light-heading dark:text-neutral-dark-heading tracking-tight flex items-center gap-2">
+                            <div className="font-mono text-sm font-bold text-foreground dark:text-foreground tracking-tight flex items-center gap-2">
                               {w.wallet_address || 'Uninitialized Address'}
-                              <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-tighter ${w.status === 'active' ? 'bg-green-500/10 text-green-600' : 'bg-neutral-500/10 text-neutral-500'}`}>
+                              <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-tighter ${w.status === 'active' ? 'bg-green-500/10 text-green-600' : 'bg-neutral-500/10 text-neutral-500'}`}>
                                 {w.status}
                               </span>
                             </div>
-                            <div className="text-[10px] font-bold text-neutral-light-text/40 uppercase tracking-widest mt-1">
-                              Network ID: <span className="text-neutral-light-text/60 select-all">{w.id}</span>
+                            <div className="text-[10px] font-bold text-muted-foreground/40 uppercase tracking-widest mt-1">
+                              Network ID: <span className="text-muted-foreground/60 select-all">{w.id}</span>
                             </div>
                           </div>
                         </div>
                         <div className="flex flex-col items-end">
-                          <div className="text-xl font-black text-neutral-light-heading dark:text-neutral-dark-heading tracking-tight">
+                          <div className="text-xl font-semibold text-foreground dark:text-foreground tracking-tight">
                             0.00 <span className="text-xs font-bold opacity-30">{w.currency}</span>
                           </div>
-                          <div className="text-[10px] font-bold text-neutral-light-text/40 uppercase tracking-tighter mt-0.5">Available Balance</div>
+                          <div className="text-[10px] font-bold text-muted-foreground/40 uppercase tracking-tighter mt-0.5">Available Balance</div>
                         </div>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <div className="text-center py-12 px-4 border-2 border-dashed border-neutral-light-border dark:border-neutral-dark-border rounded-2xl bg-neutral-light-bg/10">
+                  <div className="text-center py-12 px-4 border-2 border-dashed border-border dark:border-border rounded-2xl bg-muted/10">
                     <div className="w-12 h-12 bg-neutral-100 dark:bg-neutral-800 rounded-full flex items-center justify-center mx-auto mb-4">
                       <CreditCard className="w-6 h-6 text-neutral-300" />
                     </div>
-                    <h4 className="text-sm font-bold text-neutral-light-heading dark:text-neutral-dark-heading uppercase tracking-wider mb-1">No Assets Linked</h4>
-                    <p className="text-xs text-neutral-light-text/60 max-w-[200px] mx-auto leading-relaxed">This user has not initialized any system wallets or blockchain addresses.</p>
+                    <h4 className="text-sm font-bold text-foreground dark:text-foreground uppercase tracking-wider mb-1">No Assets Linked</h4>
+                    <p className="text-xs text-muted-foreground/60 max-w-[200px] mx-auto leading-relaxed">This user has not initialized any system wallets or blockchain addresses.</p>
                   </div>
                 )}
               </div>
@@ -527,11 +567,83 @@ export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole,
           </>
           )}
 
-          {activeTab === 'kyc' && (
+          {activeTab === 'timeline' && (
+            <ActivityTimeline
+              events={timelineEvents}
+              customerName={`${customer.firstName} ${customer.lastName}`.trim()}
+              customerEmail={customer.email}
+            />
+          )}
+
+          {activeTab === 'financial' && (
+            <ActivityTimeline
+              events={financialEvents}
+              customerName={`${customer.firstName} ${customer.lastName}`.trim()}
+              customerEmail={customer.email}
+              emptyMessage="No financial transactions recorded for this customer."
+            />
+          )}
+
+          {activeTab === 'wallets' && (
+            <div className="bg-white dark:bg-card border border-border dark:border-border rounded-xl shadow-sm overflow-hidden">
+              <div className="px-6 py-4 border-b border-border dark:border-border bg-muted/30 dark:bg-muted/10 flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-brand-green" />
+                <h3 className="text-sm font-bold text-foreground dark:text-foreground uppercase tracking-wider">Asset Wallets</h3>
+              </div>
+              <div className="p-6">
+                {walletsLoading ? (
+                  <div className="flex flex-col items-center justify-center py-12 gap-3">
+                    <div className="w-8 h-8 border-4 border-brand-green/20 border-t-brand-green rounded-full animate-spin"></div>
+                    <div className="text-xs font-bold text-neutral-400 uppercase tracking-widest">Querying Network...</div>
+                  </div>
+                ) : wallets.length > 0 ? (
+                  <div className="grid grid-cols-1 gap-4">
+                    {wallets.map((w, idx) => (
+                      <div key={w.id || idx} className="flex flex-col sm:flex-row justify-between items-start sm:items-center p-5 rounded-xl border border-border dark:border-border bg-muted/20 dark:bg-muted/10 hover:border-brand-green/30 transition-colors group gap-4">
+                        <div className="flex items-center gap-4">
+                          <div className="w-10 h-10 rounded-lg bg-white dark:bg-neutral-800 border border-border dark:border-border flex items-center justify-center font-semibold text-xs group-hover:bg-brand-green group-hover:text-white group-hover:border-brand-green transition-all shadow-sm">
+                            {w.currency?.substring(0, 3).toUpperCase() || 'SYS'}
+                          </div>
+                          <div>
+                            <div className="font-mono text-sm font-bold text-foreground dark:text-foreground tracking-tight flex items-center gap-2">
+                              {w.wallet_address || 'Uninitialized Address'}
+                              <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-tighter ${w.status === 'active' ? 'bg-green-500/10 text-green-600' : 'bg-neutral-500/10 text-neutral-500'}`}>
+                                {w.status}
+                              </span>
+                            </div>
+                            <div className="text-[10px] font-bold text-muted-foreground/40 uppercase tracking-widest mt-1">
+                              Network ID: <span className="text-muted-foreground/60 select-all">{w.id}</span>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex flex-col items-end gap-2 w-full sm:w-auto">
+                          <div className="text-xl font-semibold text-foreground dark:text-foreground tracking-tight">
+                            {w.available_balance ?? '0.00'} <span className="text-xs font-bold opacity-30">{w.currency}</span>
+                          </div>
+                          <div className="text-[10px] font-bold text-muted-foreground/40 uppercase tracking-tighter">Available Balance</div>
+                          {w.id && <LedgerIntegrityPanel walletId={w.id} compact />}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-12 px-4 border-2 border-dashed border-border dark:border-border rounded-2xl bg-muted/10">
+                    <CreditCard className="w-8 h-8 text-neutral-300 mx-auto mb-3" />
+                    <p className="text-xs text-muted-foreground/60">No wallets linked to this customer.</p>
+                    <Link href={ROUTES.WALLETS} className="text-xs text-brand-green hover:underline mt-2 inline-block">
+                      View all wallets
+                    </Link>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'documents' && (
             <div className="space-y-8">
-              <div className="bg-white dark:bg-neutral-dark-surface border border-neutral-light-border dark:border-neutral-dark-border rounded-xl shadow-sm overflow-hidden">
-                <div className="px-6 py-4 border-b border-neutral-light-border dark:border-neutral-dark-border bg-neutral-light-bg/30 dark:bg-neutral-dark-bg/10 flex justify-between items-center">
-                  <h3 className="text-sm font-bold text-neutral-light-heading dark:text-neutral-dark-heading uppercase tracking-wider">KYC Verification Dossier</h3>
+              <div className="bg-white dark:bg-card border border-border dark:border-border rounded-xl shadow-sm overflow-hidden">
+                <div className="px-6 py-4 border-b border-border dark:border-border bg-muted/30 dark:bg-muted/10 flex justify-between items-center">
+                  <h3 className="text-sm font-bold text-foreground dark:text-foreground uppercase tracking-wider">KYC Verification Dossier</h3>
                   {customer.kycStatus === KYCStatus.PENDING && (
                     <div className="flex gap-2">
                       <Button 
@@ -558,7 +670,7 @@ export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole,
                 <div className="p-8">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-8">
                     {customer.kycDocuments.length > 0 ? customer.kycDocuments.map((doc, idx) => (
-                      <div key={idx} className="border border-neutral-light-border dark:border-neutral-dark-border rounded-xl overflow-hidden group hover:border-brand-green/50 transition-all shadow-sm">
+                      <div key={idx} className="border border-border dark:border-border rounded-xl overflow-hidden group hover:border-brand-green/50 transition-all shadow-sm">
                         <div className="relative bg-neutral-100 dark:bg-neutral-800 aspect-[16/10] flex items-center justify-center overflow-hidden">
                           <div className="w-full h-full flex items-center justify-center bg-linear-to-br from-neutral-50 to-neutral-200 dark:from-neutral-800 dark:to-neutral-900 group-hover:scale-105 transition-transform duration-500">
                             <FileText className="w-16 h-14 text-neutral-300 dark:text-neutral-600" />
@@ -567,23 +679,23 @@ export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole,
                             <Button variant="secondary" size="sm" className="opacity-0 group-hover:opacity-100 transition-all transform translate-y-2 group-hover:translate-y-0 font-bold uppercase text-[10px] tracking-widest shadow-xl">Inspect Document</Button>
                           </div>
                         </div>
-                        <div className="p-4 bg-white dark:bg-neutral-900 flex justify-between items-center border-t border-neutral-light-border dark:border-neutral-dark-border">
+                        <div className="p-4 bg-white dark:bg-neutral-900 flex justify-between items-center border-t border-border dark:border-border">
                           <div>
-                            <p className="font-bold text-sm text-neutral-light-heading dark:text-neutral-dark-heading uppercase tracking-tight">{doc.type}</p>
-                            <p className="text-[10px] font-bold text-neutral-light-text/40 uppercase tracking-widest mt-0.5">{new Date(doc.submittedAt).toLocaleDateString()}</p>
+                            <p className="font-bold text-sm text-foreground dark:text-foreground uppercase tracking-tight">{doc.type}</p>
+                            <p className="text-[10px] font-bold text-muted-foreground/40 uppercase tracking-widest mt-0.5">{new Date(doc.submittedAt).toLocaleDateString()}</p>
                           </div>
-                          <span className={`inline-flex items-center px-2 py-1 rounded text-[10px] font-black uppercase tracking-tighter ${doc.status === 'verified' ? 'bg-green-500/10 text-green-600' : 'bg-yellow-500/10 text-yellow-600'}`}>
+                          <span className={`inline-flex items-center px-2 py-1 rounded text-[10px] font-semibold uppercase tracking-tighter ${doc.status === 'verified' ? 'bg-green-500/10 text-green-600' : 'bg-yellow-500/10 text-yellow-600'}`}>
                             {doc.status}
                           </span>
                         </div>
                       </div>
                     )) : (
-                      <div className="col-span-2 text-center py-16 px-4 bg-neutral-light-bg/10 rounded-2xl border-2 border-dashed border-neutral-light-border dark:border-neutral-dark-border">
+                      <div className="col-span-2 text-center py-16 px-4 bg-muted/10 rounded-2xl border-2 border-dashed border-border dark:border-border">
                         <div className="w-16 h-16 bg-neutral-100 dark:bg-neutral-800 rounded-full flex items-center justify-center mx-auto mb-4">
                           <FileText className="w-8 h-8 text-neutral-300" />
                         </div>
-                        <h4 className="text-sm font-bold text-neutral-light-heading dark:text-neutral-dark-heading uppercase tracking-wider mb-1">No Documents on File</h4>
-                        <p className="text-xs text-neutral-light-text/60 max-w-[240px] mx-auto leading-relaxed">This entity has not submitted any legal identification or verification documents for review.</p>
+                        <h4 className="text-sm font-bold text-foreground dark:text-foreground uppercase tracking-wider mb-1">No Documents on File</h4>
+                        <p className="text-xs text-muted-foreground/60 max-w-[240px] mx-auto leading-relaxed">This entity has not submitted any legal identification or verification documents for review.</p>
                       </div>
                     )}
                   </div>
@@ -592,109 +704,80 @@ export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole,
             </div>
           )}
 
-          {activeTab === 'history' && (
-            <div className="bg-white dark:bg-neutral-dark-surface border border-neutral-light-border dark:border-neutral-dark-border rounded-xl shadow-sm overflow-hidden">
-              <div className="px-6 py-4 border-b border-neutral-light-border dark:border-neutral-dark-border bg-neutral-light-bg/30 dark:bg-neutral-dark-bg/10 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-brand-green" />
-                <h3 className="text-sm font-bold text-neutral-light-heading dark:text-neutral-dark-heading uppercase tracking-wider">Audit Trail & Event Log</h3>
-              </div>
-              <ul className="divide-y divide-neutral-light-border dark:divide-neutral-dark-border">
-                {customer.auditLogs.length === 0 ? (
-                  <li className="px-8 py-16 text-center">
-                    <div className="w-12 h-12 bg-neutral-50 dark:bg-neutral-800/50 rounded-full flex items-center justify-center mx-auto mb-4">
-                      <Clock className="w-6 h-6 text-neutral-200" />
-                    </div>
-                    <p className="text-xs font-bold text-neutral-400 uppercase tracking-widest">No Security Events Recorded</p>
-                  </li>
-                ) : customer.auditLogs.map((log) => (
-                  <li key={log.id} className="px-8 py-5 hover:bg-neutral-light-bg/20 dark:hover:bg-neutral-dark-bg/10 transition-colors group">
-                    <div className="flex justify-between items-start">
-                      <div className="flex gap-4">
-                        <div className="mt-1">
-                          {log.action.includes('REJECT') || log.action.includes('BLOCK') || log.action.includes('DELETE') ? 
-                            <div className="w-8 h-8 rounded-lg bg-red-500/10 flex items-center justify-center">
-                              <XCircle className="w-4 h-4 text-red-500" />
-                            </div> : 
-                            <div className="w-8 h-8 rounded-lg bg-green-500/10 flex items-center justify-center">
-                              <CheckCircle className="w-4 h-4 text-brand-green" />
-                            </div>
-                          }
-                        </div>
-                        <div>
-                          <p className="text-sm font-black text-neutral-light-heading dark:text-neutral-dark-heading uppercase tracking-tight group-hover:text-brand-green transition-colors">
-                            {log.action.replace(/_/g, ' ')}
-                          </p>
-                          <div className="flex items-center gap-2 mt-1">
-                            <span className="text-[10px] font-bold text-neutral-light-text/40 uppercase tracking-widest">Operator:</span>
-                            <span className="text-[10px] font-black text-neutral-light-text/70 uppercase">{log.adminId}</span>
-                            {log.reason && (
-                              <>
-                                <span className="text-neutral-300 dark:text-neutral-700">|</span>
-                                <span className="text-[10px] font-medium text-neutral-light-text italic">{log.reason}</span>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex flex-col items-end">
-                        <div className="text-[10px] font-black text-neutral-light-text/60 uppercase tracking-tighter tabular-nums">
-                          {new Date(log.timestamp).toLocaleDateString()}
-                        </div>
-                        <div className="text-[10px] font-bold text-neutral-light-text/30 uppercase tracking-widest mt-0.5 tabular-nums">
-                          {new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </div>
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+          {activeTab === 'audit' && (
+            <UserActivityTable
+              storageKey={`user-activity-${customer.id}`}
+              title="Customer audit history"
+              userId={customer.id}
+              compact
+              showSavedViews={false}
+            />
+          )}
+
+          {activeTab === 'notes' && (
+            <div className="rounded-xl border border-border dark:border-border p-6 bg-white dark:bg-card space-y-3">
+              <h3 className="text-sm font-bold uppercase tracking-wider">Admin Notes</h3>
+              <p className="text-sm text-muted-foreground">
+                Case notes are created automatically when admins update status, KYC, or roles.
+                Extended investigation notes live in the case workflow.
+              </p>
+              <Link href={ROUTES.CASES} className="text-sm text-brand-green hover:underline">
+                Open cases workspace →
+              </Link>
             </div>
           )}
+
+          {activeTab === 'risk' && (
+            <div className="rounded-xl border border-border dark:border-border p-6 bg-white dark:bg-card">
+              <UserRiskPanel userId={customer.id} />
+            </div>
+          )}
+
         </div>
 
         {/* Sidebar (Right 1/3) */}
         <div className="space-y-8">
-          <div className="bg-white dark:bg-neutral-dark-surface border border-neutral-light-border dark:border-neutral-dark-border rounded-xl p-8 shadow-sm">
+          <div className="bg-white dark:bg-card border border-border dark:border-border rounded-xl p-8 shadow-sm">
             <div className="flex items-center gap-2 mb-6">
               <ShieldAlert className="w-4 h-4 text-brand-green" />
-              <h3 className="text-xs font-bold text-neutral-light-heading dark:text-neutral-dark-heading uppercase tracking-[0.2em]">Security Vitals</h3>
+              <h3 className="text-xs font-bold text-foreground dark:text-foreground uppercase tracking-[0.2em]">Security Vitals</h3>
             </div>
             <div className="space-y-5">
               <div className="flex justify-between items-center group">
-                <span className="text-[10px] font-bold text-neutral-light-text/50 uppercase tracking-widest group-hover:text-neutral-light-text transition-colors">Total Access</span>
-                <span className="text-sm font-black text-neutral-light-heading dark:text-neutral-dark-heading tabular-nums">
+                <span className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-widest group-hover:text-muted-foreground transition-colors">Total Access</span>
+                <span className="text-sm font-semibold text-foreground dark:text-foreground tabular-nums">
                   {customer.loginAttempts ?? 0}
                 </span>
               </div>
               <div className="flex justify-between items-center group">
-                <span className="text-[10px] font-bold text-neutral-light-text/50 uppercase tracking-widest group-hover:text-neutral-light-text transition-colors">Failed Attempts</span>
-                <span className={`text-sm font-black tabular-nums ${customer.failedLoginAttempts && customer.failedLoginAttempts > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                <span className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-widest group-hover:text-muted-foreground transition-colors">Failed Attempts</span>
+                <span className={`text-sm font-semibold tabular-nums ${customer.failedLoginAttempts && customer.failedLoginAttempts > 0 ? 'text-red-600' : 'text-green-600'}`}>
                   {customer.failedLoginAttempts ?? 0}
                 </span>
               </div>
               <div className="flex justify-between items-center group">
-                <span className="text-[10px] font-bold text-neutral-light-text/50 uppercase tracking-widest group-hover:text-neutral-light-text transition-colors">Unique Source IPs</span>
-                <span className="text-sm font-black text-neutral-light-heading dark:text-neutral-dark-heading tabular-nums">
+                <span className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-widest group-hover:text-muted-foreground transition-colors">Unique Source IPs</span>
+                <span className="text-sm font-semibold text-foreground dark:text-foreground tabular-nums">
                   {customer.uniqueLoginIPs ?? 0}
                 </span>
               </div>
-              <div className="pt-4 border-t border-neutral-light-border/50 dark:border-neutral-dark-border/50">
-                <div className="text-[10px] font-bold text-neutral-light-text/40 uppercase tracking-widest mb-1.5">Last Known Endpoint</div>
-                <div className="flex items-center gap-2 font-mono text-[11px] font-black text-neutral-light-heading dark:text-neutral-dark-heading bg-neutral-light-bg/50 dark:bg-neutral-dark-bg/20 p-2 rounded-lg border border-neutral-light-border/50">
+              <div className="pt-4 border-t border-border/50 dark:border-border/50">
+                <div className="text-[10px] font-bold text-muted-foreground/40 uppercase tracking-widest mb-1.5">Last Known Endpoint</div>
+                <div className="flex items-center gap-2 font-mono text-[11px] font-semibold text-foreground dark:text-foreground bg-muted/50 dark:bg-muted/20 p-2 rounded-lg border border-border/50">
                   <div className="w-1.5 h-1.5 rounded-full bg-brand-green animate-pulse"></div>
                   {customer.lastLoginIP || 'NO_RECORD'}
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-neutral-light-border/50 dark:border-neutral-dark-border/50">
+              <div className="pt-4 border-t border-border/50 dark:border-border/50">
                 <div className="flex items-center justify-between mb-2">
-                  <div className="text-[10px] font-bold text-neutral-light-text/40 uppercase tracking-widest">Known Devices</div>
-                  <div className="text-[10px] font-black text-neutral-light-text/50 tabular-nums">
+                  <div className="text-[10px] font-bold text-muted-foreground/40 uppercase tracking-widest">Known Devices</div>
+                  <div className="text-[10px] font-semibold text-muted-foreground/50 tabular-nums">
                     {(customer.devices || []).length}
                   </div>
                 </div>
                 {(customer.devices || []).length === 0 ? (
-                  <div className="text-xs text-neutral-light-text/60 dark:text-neutral-dark-text/60">
+                  <div className="text-xs text-muted-foreground/60 dark:text-muted-foreground/60">
                     No device records yet.
                   </div>
                 ) : (
@@ -702,24 +785,24 @@ export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole,
                     {(customer.devices || []).slice(0, 5).map((d) => (
                       <div
                         key={d.id}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-neutral-light-border/50 dark:border-neutral-dark-border/50 bg-neutral-light-bg/30 dark:bg-neutral-dark-bg/10 p-3"
+                        className="flex items-center justify-between gap-3 rounded-xl border border-border/50 dark:border-border/50 bg-muted/30 dark:bg-muted/10 p-3"
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <Smartphone className="w-3.5 h-3.5 text-neutral-light-text/60" />
-                            <div className="text-xs font-black text-neutral-light-heading dark:text-neutral-dark-heading truncate">
+                            <Smartphone className="w-3.5 h-3.5 text-muted-foreground/60" />
+                            <div className="text-xs font-semibold text-foreground dark:text-foreground truncate">
                               {d.device_name || 'Unknown device'}
                             </div>
                           </div>
-                          <div className="mt-1 text-[10px] font-mono text-neutral-light-text/50 truncate">
+                          <div className="mt-1 text-[10px] font-mono text-muted-foreground/50 truncate">
                             {d.ip_address || 'IP:N/A'} {d.country_code ? `• ${d.country_code}` : ''}
                           </div>
                         </div>
                         <div className="flex flex-col items-end gap-1 shrink-0">
-                          <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded ${d.is_trusted ? 'bg-green-500/10 text-green-600' : 'bg-yellow-500/10 text-yellow-600'}`}>
+                          <span className={`text-xs font-medium text-muted-foreground px-2 py-0.5 rounded ${d.is_trusted ? 'bg-green-500/10 text-green-600' : 'bg-yellow-500/10 text-yellow-600'}`}>
                             {d.is_trusted ? 'trusted' : 'untrusted'}
                           </span>
-                          <span className="text-[10px] font-bold text-neutral-light-text/40 tabular-nums">
+                          <span className="text-[10px] font-bold text-muted-foreground/40 tabular-nums">
                             {d.last_seen_at ? new Date(d.last_seen_at).toLocaleDateString() : '—'}
                           </span>
                         </div>
@@ -730,7 +813,7 @@ export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole,
               </div>
             </div>
             <div className="mt-8">
-              <Button variant="outline" className="w-full text-[10px] font-black uppercase tracking-[0.2em] h-[42px] border-neutral-light-border hover:bg-neutral-50 dark:border-neutral-dark-border dark:hover:bg-neutral-800" size="sm">Initiate Security Audit</Button>
+              <Button variant="outline" className="w-full text-[10px] font-semibold uppercase tracking-[0.2em] h-[42px] border-border hover:bg-neutral-50 dark:border-border dark:hover:bg-neutral-800" size="sm">Initiate Security Audit</Button>
             </div>
           </div>
 
@@ -743,8 +826,8 @@ export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole,
                 <AlertTriangle className="h-4 w-4 text-brand-green" aria-hidden="true" />
               </div>
               <div className="ml-3">
-                <h3 className="text-[10px] font-black text-brand-green uppercase tracking-[0.2em]">Compliance Assessment</h3>
-                <div className="mt-2 text-xs font-medium text-neutral-light-text/80 dark:text-neutral-dark-text/80 leading-relaxed">
+                <h3 className="text-[10px] font-semibold text-brand-green uppercase tracking-[0.2em]">Compliance Assessment</h3>
+                <div className="mt-2 text-xs font-medium text-muted-foreground/80 dark:text-muted-foreground/80 leading-relaxed">
                   <p>Entity passed automated AML/KYC checks. Velocity monitoring active for first 30 days. No current restrictions applied.</p>
                 </div>
               </div>
@@ -770,9 +853,9 @@ export const CustomerDetail = ({ customer, onBack, onUpdateStatus, onUpdateRole,
         }
       >
         <div className="space-y-4">
-          <p className="text-sm font-medium text-neutral-light-text leading-relaxed">Please provide a mandatory reason for rejecting this KYC application. This action is irreversible and will notify the user immediately.</p>
+          <p className="text-sm font-medium text-muted-foreground leading-relaxed">Please provide a mandatory reason for rejecting this KYC application. This action is irreversible and will notify the user immediately.</p>
           <textarea
-            className="w-full border border-neutral-light-border dark:border-neutral-dark-border rounded-xl p-4 bg-neutral-light-bg/30 dark:bg-neutral-dark-bg/20 text-neutral-light-heading dark:text-neutral-dark-heading focus:ring-2 focus:ring-red-500/20 focus:border-red-500 outline-none transition-all text-sm font-medium"
+            className="w-full border border-border dark:border-border rounded-xl p-4 bg-muted/30 dark:bg-muted/20 text-foreground dark:text-foreground focus:ring-2 focus:ring-red-500/20 focus:border-red-500 outline-none transition-all text-sm font-medium"
             rows={4}
             placeholder="e.g., ID document expired or image quality too low..."
             value={reason}

@@ -8,7 +8,8 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { API_BASE } from '@/lib/constants';
 import { setAccessToken } from '@/lib/auth';
-import { Shield, Lock, Mail } from 'lucide-react';
+import { Lock, Mail } from 'lucide-react';
+import { Logo } from '@/components/shared/Logo';
 import { useAuth } from '@/contexts/AuthContext';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
 import { useToast } from '@/hooks/use-toast';
@@ -120,11 +121,6 @@ function LoginForm() {
         setAccessToken(data.access_token);
       }
 
-      const userType = String(user?.user_type || '').toLowerCase();
-      if (userType !== 'admin') {
-        throw new Error('You are not authorized to access the admin dashboard');
-      }
-
       // Use auth context to set auth state
       if (user) {
         login(user);
@@ -189,10 +185,6 @@ function LoginForm() {
       if (data.access_token) {
         setAccessToken(data.access_token);
       }
-      const userType = String(user?.user_type || '').toLowerCase();
-      if (userType !== 'admin') {
-        throw new Error('You are not authorized to access the admin dashboard');
-      }
       login(user);
       await refreshUser();
       toast({
@@ -220,16 +212,16 @@ function LoginForm() {
       <div className="min-h-screen w-full flex items-center justify-center bg-gradient-to-br from-slate-50 via-white to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 p-2 sm:p-4">
         <div className="w-full max-w-xl min-w-[390px] flex flex-col items-center justify-center gap-6" style={{minWidth: 390}}>
         {/* Logo/Brand Section */}
-        <div className="flex flex-col items-center mb-3">
-          <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-gradient-to-br from-[#448a33] to-[#66b354] shadow-2xl mb-3">
-            <Shield className="w-10 h-10 text-white" />
+        <div className="mb-3 flex flex-col items-center gap-3">
+          <Logo size="auth" priority />
+          <div className="text-center">
+            <h1 className="mb-1 text-2xl font-bold tracking-tight text-gray-900 dark:text-white sm:text-3xl">
+              VaultString Admin
+            </h1>
+            <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
+              FinTech Operations Console
+            </p>
           </div>
-          <h1 className="text-4xl font-extrabold tracking-tight text-gray-900 dark:text-white mb-1">
-            VaultString Dashboard
-          </h1>
-          <p className="text-base font-medium text-gray-600 dark:text-gray-400">
-            FinTech Admin Portal
-          </p>
         </div>
 
         {/* Login Card */}

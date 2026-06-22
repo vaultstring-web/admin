@@ -107,15 +107,15 @@ export function BlockchainNetworkList({ networks: initialNetworks, onAddNetwork,
   };
 
   const NetworkCard = ({ network, isCustom }: { network: BlockchainNetwork; isCustom?: boolean }) => (
-    <Card className={`overflow-hidden transition-all hover:shadow-md ${isCustom ? 'border-indigo-200 bg-indigo-50/30' : 'border-slate-200'}`}>
+    <Card className={`overflow-hidden transition-all hover:shadow-md ${isCustom ? 'border-indigo-200 dark:border-indigo-900/50 bg-indigo-50/30 dark:bg-indigo-950/20' : 'border-border'}`}>
       <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
         <div className="flex items-center gap-3">
-          <div className={`p-2 rounded-lg ${isCustom ? 'bg-indigo-100 text-indigo-600' : 'bg-slate-100 text-slate-600'}`}>
+          <div className={`p-2 rounded-lg ${isCustom ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400' : 'bg-muted text-muted-foreground'}`}>
             {isCustom ? <Shield size={20} /> : <Globe size={20} />}
           </div>
           <div>
-            <CardTitle className="text-base font-semibold text-slate-900">{network.name}</CardTitle>
-            <CardDescription className="text-xs font-medium text-slate-500">
+            <CardTitle className="text-base font-semibold text-foreground">{network.name}</CardTitle>
+            <CardDescription className="text-xs font-medium text-muted-foreground">
               {network.network_id}
             </CardDescription>
           </div>
@@ -126,7 +126,7 @@ export function BlockchainNetworkList({ networks: initialNetworks, onAddNetwork,
           </Badge>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-500">
+              <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground">
                 <MoreVertical size={16} />
               </Button>
             </DropdownMenuTrigger>
@@ -144,22 +144,22 @@ export function BlockchainNetworkList({ networks: initialNetworks, onAddNetwork,
       <CardContent className="p-4 pt-2">
         <div className="grid grid-cols-2 gap-4 text-sm mt-2">
           <div className="flex flex-col gap-1">
-            <span className="text-slate-500 text-xs uppercase tracking-wider">Height</span>
-            <div className="flex items-center gap-1.5 font-mono text-slate-700">
-              <Server size={12} className="text-slate-400" />
+            <span className="text-muted-foreground text-xs uppercase tracking-wider">Height</span>
+            <div className="flex items-center gap-1.5 font-mono text-foreground">
+              <Server size={12} className="text-muted-foreground" />
               {network.height?.toLocaleString() || '0'}
             </div>
           </div>
           <div className="flex flex-col gap-1">
-            <span className="text-slate-500 text-xs uppercase tracking-wider">Last Block</span>
-            <div className="flex items-center gap-1.5 font-medium text-slate-700">
-              <Activity size={12} className="text-slate-400" />
+            <span className="text-muted-foreground text-xs uppercase tracking-wider">Last Block</span>
+            <div className="flex items-center gap-1.5 font-medium text-foreground">
+              <Activity size={12} className="text-muted-foreground" />
               {network.last_block_time ? new Date(network.last_block_time).toLocaleTimeString() : '-'}
             </div>
           </div>
         </div>
         {isCustom && (
-          <div className="mt-4 pt-3 border-t border-indigo-100 flex items-center gap-2 text-xs text-indigo-700 font-medium">
+          <div className="mt-4 pt-3 border-t border-indigo-100 dark:border-indigo-900/40 flex items-center gap-2 text-xs text-indigo-700 dark:text-indigo-400 font-medium">
             <Lock size={12} />
             First Line of Defense Active
           </div>
@@ -173,10 +173,10 @@ export function BlockchainNetworkList({ networks: initialNetworks, onAddNetwork,
       {/* Header with Add Button */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Blockchain Networks</h2>
-          <p className="text-sm text-slate-500">Manage connected chains and security protocols</p>
+          <h2 className="text-xl font-bold text-foreground">Blockchain Networks</h2>
+          <p className="text-sm text-muted-foreground">Manage connected chains and security protocols</p>
         </div>
-        <Button onClick={() => setIsAddModalOpen(true)} className="bg-slate-900 hover:bg-slate-800 text-white gap-2">
+        <Button onClick={() => setIsAddModalOpen(true)} className="bg-primary text-primary-foreground hover:bg-primary/90 gap-2">
           <Plus size={16} /> Add Network
         </Button>
       </div>
@@ -191,7 +191,7 @@ export function BlockchainNetworkList({ networks: initialNetworks, onAddNetwork,
           {customNetworks.length > 0 ? (
             customNetworks.map((net) => <NetworkCard key={net.network_id} network={net} isCustom />)
           ) : (
-            <div className="col-span-full py-8 text-center text-slate-500 border-2 border-dashed border-slate-200 rounded-lg">
+            <div className="col-span-full py-8 text-center text-muted-foreground border-2 border-dashed border-border rounded-lg">
               No security or private networks configured.
             </div>
           )}
@@ -200,16 +200,16 @@ export function BlockchainNetworkList({ networks: initialNetworks, onAddNetwork,
 
       {/* Public/External Chains */}
       <div className="space-y-4">
-        <div className="flex items-center gap-2 text-sm font-semibold text-slate-600 uppercase tracking-wider">
-          <Globe size={16} className="text-slate-500" />
+        <div className="flex items-center gap-2 text-sm font-semibold text-muted-foreground uppercase tracking-wider">
+          <Globe size={16} className="text-muted-foreground" />
           External Public Blockchains
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {publicNetworks.length > 0 ? (
             publicNetworks.map((net) => <NetworkCard key={net.network_id} network={net} />)
           ) : (
-             <div className="col-span-full py-8 text-center bg-slate-50 rounded-lg border border-dashed border-slate-200">
-                <p className="text-slate-500 text-sm">No external blockchains connected.</p>
+             <div className="col-span-full py-8 text-center bg-muted/40 rounded-lg border border-dashed border-border">
+                <p className="text-muted-foreground text-sm">No external blockchains connected.</p>
              </div>
           )}
         </div>

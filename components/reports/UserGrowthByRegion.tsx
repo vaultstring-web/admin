@@ -8,7 +8,7 @@ export const UserGrowthByRegion = () => {
   const regionData: Array<{ region: string; users: number; color: string }> = [];
 
   return (
-    <Card className="border-none shadow-sm bg-card">
+    <Card className="vs-data-card border-none shadow-none">
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between">
           <div className="space-y-1">

@@ -15,7 +15,7 @@ export const RevenueFromFees = ({ earnings }: { earnings?: EarningsReport[] }) =
   const totalRevenue = feeData.reduce((sum, item) => sum + item.value, 0);
 
   return (
-    <Card className="border-none shadow-sm bg-card overflow-hidden">
+    <Card className="vs-data-card border-none shadow-none overflow-hidden">
       <CardHeader className="pb-0">
         <div className="space-y-1">
           <CardTitle className="text-xl font-bold flex items-center gap-2">

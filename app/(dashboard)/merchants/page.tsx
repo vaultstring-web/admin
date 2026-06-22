@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Building2, TrendingUp, DollarSign, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { getSystemStats, getUserById, getUsers, updateUserStatus, updateKYCStatus } from "@/lib/api";
+import { getSystemStats, getUserOverview, getUsers, updateUserStatus, updateKYCStatus } from "@/lib/api";
 
 type MerchantUser = {
   id: string;
@@ -25,6 +25,8 @@ type MerchantUser = {
   risk_score?: string | number;
   country_code?: string;
   business_registration?: string;
+  tax_id?: string;
+  city?: string;
 };
 
 export default function MerchantsPage() {
@@ -70,6 +72,7 @@ export default function MerchantsPage() {
   } | null>(null);
 
   const [refreshKey, setRefreshKey] = useState(0);
+  const [merchantSearch, setMerchantSearch] = useState('');
 
   useEffect(() => {
     const mapKYC = (s?: string) => {
@@ -94,7 +97,10 @@ export default function MerchantsPage() {
       setLoading(true);
       try {
         const offset = (page - 1) * limit;
-        const data = await getUsers(limit, offset, { userType: "merchant" });
+        const data = await getUsers(limit, offset, {
+          userType: "merchant",
+          q: merchantSearch.trim() || undefined,
+        });
         const stats = await getSystemStats();
         const users = Array.isArray(data.data?.users) ? (data.data?.users as MerchantUser[]) : [];
         setTotal(data.data?.total || 0);
@@ -123,7 +129,7 @@ export default function MerchantsPage() {
       }
     };
     fetchMerchants();
-  }, [page, limit, refreshKey]);
+  }, [page, limit, refreshKey, merchantSearch]);
 
   // Calculate statistics
   const stats = useMemo(() => {
@@ -170,16 +176,34 @@ export default function MerchantsPage() {
       primaryCurrency: sel?.primaryCurrency
     });
     void (async () => {
-      const res = await getUserById(id);
+      const res = await getUserOverview(id);
       if (!res.data) return;
-      const u = res.data as unknown as MerchantUser;
+      const u = (res.data.user || {}) as unknown as MerchantUser;
+
+      // Derive real figures from the user's wallets and transactions.
+      const walletItems = (res.data.wallets?.items || []) as Array<Record<string, unknown>>;
+      const txItems = (res.data.transactions?.items || []) as Array<Record<string, unknown>>;
+      const num = (v: unknown) => {
+        const n = Number(v);
+        return Number.isFinite(n) ? n : 0;
+      };
+      const settlementBalance = walletItems.reduce((sum, wlt) => sum + num(wlt.available_balance ?? wlt.balance), 0);
+      const transactionVolume = txItems.reduce((sum, tx) => sum + num(tx.converted_amount ?? tx.amount), 0);
+      const bankAccounts = walletItems.map((wlt, idx) => ({
+        bankName: 'VaultString Wallet',
+        accountNumber: String(wlt.id || '').slice(0, 8).toUpperCase(),
+        accountHolder: u.business_name || `${u.first_name || ''} ${u.last_name || ''}`.trim() || 'Merchant',
+        currency: String(wlt.currency || 'MWK'),
+        isPrimary: idx === 0,
+      }));
+
       setSelectedDetail((prev) => ({
         id: u.id || prev?.id || id,
         businessName: u.business_name || prev?.businessName || "Merchant",
         legalType: "Private Limited Company",
         registrationNumber: u.business_registration || "",
-        taxId: "",
-        address: "",
+        taxId: u.tax_id || prev?.taxId || "",
+        address: [u.city, u.country_code].filter(Boolean).join(", "),
         contact: `${u.first_name || ""} ${u.last_name || ""}`.trim(),
         phone: u.phone || "",
         email: u.email || "",
@@ -187,12 +211,12 @@ export default function MerchantsPage() {
         registrationDate: (u.created_at || "").toString().slice(0, 10),
         verificationStatus: ((u.kyc_status || "").toLowerCase() === "verified" ? "approved" : (u.kyc_status || "").toLowerCase() === "rejected" ? "rejected" : "pending"),
         accountStatus: u.is_active ? "active" : "suspended",
-        riskScore: prev?.riskScore ?? 0,
-        transactionVolume: 0,
-        settlementBalance: 0,
+        riskScore: typeof u.risk_score === 'string' ? parseFloat(u.risk_score) || prev?.riskScore || 0 : typeof u.risk_score === 'number' ? u.risk_score : prev?.riskScore ?? 0,
+        transactionVolume,
+        settlementBalance,
         documents: [],
         owners: [],
-        bankAccounts: [],
+        bankAccounts,
       }));
     })();
   };
@@ -321,6 +345,11 @@ export default function MerchantsPage() {
               total={total}
               limit={limit}
               onPageChange={setPage}
+              searchQuery={merchantSearch}
+              onSearchChange={(value) => {
+                setMerchantSearch(value);
+                setPage(1);
+              }}
             />
           )}
         </TabsContent>

@@ -1,0 +1,58 @@
+{
+  "Sidebar": {
+    "footer": "VaultString Admin Console",
+    "groups": {
+      "overview": "Ukubuka konke",
+      "operations": "Imisebenzi",
+      "riskOps": "Ubungozi nokuthobela",
+      "usersAccounts": "Abasebenzisi namawalethi",
+      "finance": "Ukunyakaza kwemali"
+    },
+    "items": {
+      "operationsDashboard": "Ideshibhodi yemisebenzi",
+      "notifications": "Izaziso",
+      "operationsQueue": "Operations queue",
+      "reports": "Reports",
+      "securityCenter": "Security center",
+      "investigationCases": "Investigation cases",
+      "compliance": "Compliance",
+      "auditLog": "Audit log",
+      "allCustomers": "Bonke amakhasimende",
+      "merchants": "Merchants",
+      "wallets": "Ama-wallet",
+      "transactions": "Ukuthengiselana",
+      "banking": "Banking",
+      "fxRates": "FX rates",
+      "blockchainLedger": "Blockchain ledger"
+    }
+  },
+  "Table": {
+    "actions": "Izenzo",
+    "status": "Status",
+    "viewReceipt": "View receipt",
+    "viewProof": "View proof",
+    "archive": "Archive",
+    "loading": "Loading…"
+  },
+  "Empty": {
+    "noEvents": "Ayikho imicimbi etholakele.",
+    "noNotifications": "No notifications found",
+    "noUnreadAlerts": "No unread alerts.",
+    "noCustomers": "Abekho amakhasimende atholakele",
+    "noWallets": "Awukho ama-wallet atholakele",
+    "noTransactions": "No transactions for this wallet",
+    "noCases": "No cases found",
+    "noAuditLogs": "No audit logs found.",
+    "noSecurityLogs": "No security logs recorded for this filter.",
+    "noActiveAlerts": "No active alerts",
+    "noPlatformActivity": "No recent platform activity recorded.",
+    "noProofData": "No proof data available.",
+    "noRates": "No rates available",
+    "noEventsYet": "No events yet.",
+    "noRelatedEvents": "No related events available from the loaded audit window."
+  },
+  "Drawer": {
+    "relatedActions": "Related actions",
+    "close": "Close"
+  }
+}

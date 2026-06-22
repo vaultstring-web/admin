@@ -1,3 +1,7 @@
+import createNextIntlPlugin from 'next-intl/plugin';
+
+const withNextIntl = createNextIntlPlugin('./i18n.ts');
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   typescript: {
@@ -53,6 +57,15 @@ const nextConfig = {
       }
     ]
   },
+  async redirects() {
+    return [
+      {
+        source: '/audit',
+        destination: '/activity',
+        permanent: true,
+      },
+    ];
+  },
   async rewrites() {
     // Inside Docker, we want the internal service name. Outside, we want localhost.
     const gateway = process.env.GATEWAY_INTERNAL_URL || process.env.NEXT_PUBLIC_GATEWAY_URL || 'http://localhost:9000';
@@ -71,4 +84,4 @@ const nextConfig = {
   }
 }
 
-export default nextConfig
+export default withNextIntl(nextConfig);

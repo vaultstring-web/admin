@@ -157,12 +157,44 @@ export function isVsAdminDevBypassEnabled(): boolean {
   return flag === '1' || flag?.toLowerCase() === 'true';
 }
 
+/** Read permissions used by admin route guards (dev bypass + cookie-session fallback). */
+const ADMIN_UI_READ_PERMISSIONS = [
+  'admin.read',
+  'ops.read',
+  'users.read',
+  'transactions.read',
+  'wallets.read',
+  'security.read',
+  'audit.read',
+  'notifications.read',
+  'banking.read',
+] as const;
+
 function getEffectivePermissions(): string[] {
   const fromToken = getPermissions();
-  if (!isVsAdminDevBypassEnabled()) return fromToken;
-  // Minimal viewer grant; does not unlock admin.write / destructive checks.
-  if (fromToken.includes('admin.read')) return fromToken;
-  return [...fromToken, 'admin.read'];
+  const grants = new Set(fromToken);
+
+  if (isVsAdminDevBypassEnabled()) {
+    for (const p of ADMIN_UI_READ_PERMISSIONS) grants.add(p);
+    return [...grants];
+  }
+
+  return fromToken;
+}
+
+export function getRoles(): string[] {
+  const token = getAccessToken();
+  if (!token) return [];
+  const payload = decodeJwtPayload(token);
+  if (!payload) return [];
+  const raw = payload.roles;
+  if (Array.isArray(raw)) {
+    return raw.map((r) => String(r)).filter(Boolean);
+  }
+  if (typeof raw === 'string') {
+    return raw.split(',').map((r) => r.trim()).filter(Boolean);
+  }
+  return [];
 }
 
 export function hasPermission(required: string): boolean {

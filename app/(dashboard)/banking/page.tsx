@@ -8,6 +8,7 @@ import { SettlementActivity } from '@/components/banking/SettlementActivity';
 import { SettlementProofDrawer } from '@/components/banking/SettlementProofDrawer';
 import { FailedTransactions } from '@/components/banking/FailedTransactions';
 import { ReconciliationOverview } from '@/components/banking/ReconciliationOverview';
+import { LiveReconciliationPanel } from '@/components/banking/LiveReconciliationPanel';
 import type { FailedTransaction as FailedTx, BankIntegration, SettlementBatch } from '@/components/banking/types';
 import { HealthStatus, Corridor } from '@/components/banking/types';
 import {
@@ -24,6 +25,7 @@ import {
   type Settlement,
 } from '@/lib/api';
 import { useSession } from '@/hooks/useSession';
+import { MonitoringLayout } from '@/components/monitoring/MonitoringLayout';
 
 export default function BankingPage() {
   const { isAuthenticated, isLoading: sessionLoading } = useSession();
@@ -314,48 +316,48 @@ export default function BankingPage() {
     : 100;
 
   return (
-    <div className="p-6 space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Operations Dashboard</h1>
-        <p className="text-muted-foreground mt-2">
-          Real-time monitoring of cross-border payment operations
-        </p>
-      </div>
+    <>
+      <MonitoringLayout
+        breadcrumbs={[{ label: 'Admin', href: '/' }, { label: 'Banking' }]}
+        title="Banking operations"
+        subtitle="Settlement batches and integrations — select a batch for proof and reconciliation actions."
+      >
+        <SummaryHeader
+          activeIntegrations={activeIntegrations}
+          settlementHealth={settlementHealth}
+          reconHealth={99.2}
+          failedCount={failedTxTotal || failedTxs.length}
+        />
 
-      <SummaryHeader
-        activeIntegrations={activeIntegrations}
-        settlementHealth={settlementHealth}
-        reconHealth={99.2}
-        failedCount={failedTxTotal || failedTxs.length}
-      />
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 space-y-6">
+            <IntegrationsSection integrations={integrations.length > 0 ? integrations : []} />
+            <SettlementActivity
+              batches={settlements.length > 0 ? settlements : []}
+              page={settlementPage}
+              total={settlementTotal}
+              limit={settlementLimit}
+              onPageChange={setSettlementPage}
+              rates={forexRates}
+              onRetryBatch={retryBatch}
+              onReconcileBatch={reconcileBatch}
+              onViewProof={viewProof}
+            />
+          </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
-          <IntegrationsSection integrations={integrations.length > 0 ? integrations : []} />
-          <SettlementActivity 
-            batches={settlements.length > 0 ? settlements : []}
-            page={settlementPage}
-            total={settlementTotal}
-            limit={settlementLimit}
-            onPageChange={setSettlementPage}
-            rates={forexRates}
-            onRetryBatch={retryBatch}
-            onReconcileBatch={reconcileBatch}
-            onViewProof={viewProof}
-          />
+          <div className="space-y-6">
+            <LiveReconciliationPanel />
+            <ReconciliationOverview />
+            <FailedTransactions
+              transactions={failedTxs}
+              page={failedTxPage}
+              total={failedTxTotal}
+              limit={failedTxLimit}
+              onPageChange={setFailedTxPage}
+            />
+          </div>
         </div>
-        
-        <div className="space-y-6">
-          <ReconciliationOverview />
-          <FailedTransactions 
-            transactions={failedTxs}
-            page={failedTxPage}
-            total={failedTxTotal}
-            limit={failedTxLimit}
-            onPageChange={setFailedTxPage}
-          />
-        </div>
-      </div>
+      </MonitoringLayout>
       <SettlementProofDrawer
         open={proofDrawerOpen}
         onOpenChange={setProofDrawerOpen}
@@ -363,6 +365,6 @@ export default function BankingPage() {
         error={proofError}
         data={proofData}
       />
-    </div>
+    </>
   );
 }

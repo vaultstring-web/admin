@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { DebouncedSearchInput } from "@/components/enterprise/DebouncedSearchInput";
 import {
   Select,
   SelectTrigger,
@@ -12,26 +12,13 @@ import {
   SelectContent,
   SelectGroup,
 } from "@/components/ui/select";
-import {
-  Table,
-  TableHeader,
-  TableBody,
-  TableRow,
-  TableHead,
-  TableCell,
-  TableCaption,
-} from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { OpsDataTable, type OpsColumn } from "@/components/enterprise/OpsDataTable";
+import { OpsTableCell } from "@/components/enterprise/OpsTableCell";
+import { UserIdentityCell } from "@/components/audit/UserIdentityCell";
+import { formatAccountNumber } from "@/lib/activityInterpreter";
+import { Badge } from "@/components/ui/badge";
 import { SimplifiedMerchant } from "./constants";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination"
-
 // Define props interface
 interface MerchantListProps {
   merchants?: SimplifiedMerchant[];
@@ -40,6 +27,9 @@ interface MerchantListProps {
   total?: number;
   limit?: number;
   onPageChange?: (page: number) => void;
+  /** Server-side search — skips client text filter when provided */
+  searchQuery?: string;
+  onSearchChange?: (value: string) => void;
 }
 
 // Default generate function (used if no merchants are provided)
@@ -72,10 +62,14 @@ export default function MerchantList({
   page: controlledPage,
   total: controlledTotal,
   limit: controlledLimit,
-  onPageChange
+  onPageChange,
+  searchQuery: controlledSearch,
+  onSearchChange,
 }: MerchantListProps = {}) {
   const router = useRouter();
-  const [query, setQuery] = useState("");
+  const [internalQuery, setInternalQuery] = useState("");
+  const query = onSearchChange ? (controlledSearch ?? "") : internalQuery;
+  const setQuery = onSearchChange ?? setInternalQuery;
   const [verificationFilter, setVerificationFilter] = useState<string>("all");
   const [accountFilter, setAccountFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
@@ -110,7 +104,7 @@ export default function MerchantList({
         return false;
       if (categoryFilter !== "all" && m.category !== categoryFilter)
         return false;
-      if (!q) return true;
+      if (!q || isServerSide) return true;
       return (
         m.businessName.toLowerCase().includes(q) ||
         m.id.toLowerCase().includes(q) ||
@@ -118,22 +112,105 @@ export default function MerchantList({
         m.email.toLowerCase().includes(q)
       );
     });
-  }, [data, query, verificationFilter, accountFilter, categoryFilter]);
+  }, [data, query, verificationFilter, accountFilter, categoryFilter, isServerSide]);
 
   const total = isServerSide ? (controlledTotal || 0) : filtered.length;
-  const pages = Math.max(1, Math.ceil(total / perPage));
   const visible = isServerSide ? filtered : filtered.slice((page - 1) * perPage, page * perPage);
 
-  // Handle view action
   const handleViewMerchant = (id: string) => {
     if (onSelectMerchant) {
-      // Use the provided callback if available
       onSelectMerchant(id);
     } else {
-      // Default behavior: navigate to merchant detail page
       router.push(`/dashboard/merchants/${id}`);
     }
   };
+
+  const columns: OpsColumn<SimplifiedMerchant>[] = useMemo(
+    () => [
+      {
+        id: 'merchant',
+        header: 'Merchant',
+        pin: 'left',
+        width: 220,
+        cell: (m) => (
+          <UserIdentityCell
+            identity={{
+              userId: m.id,
+              fullName: m.businessName,
+              email: m.email,
+              phone: m.phone,
+              accountNumber: formatAccountNumber(m.id),
+            }}
+            compact
+          />
+        ),
+        exportValue: (m) => m.businessName,
+      },
+      {
+        id: 'category',
+        header: 'Category',
+        width: 100,
+        cell: (m) => <OpsTableCell className="text-xs whitespace-nowrap">{m.category}</OpsTableCell>,
+        exportValue: (m) => m.category,
+      },
+      {
+        id: 'registered',
+        header: 'Registered',
+        width: 100,
+        cell: (m) => <OpsTableCell mono className="text-[11px] whitespace-nowrap">{m.registrationDate}</OpsTableCell>,
+        exportValue: (m) => m.registrationDate,
+      },
+      {
+        id: 'verification',
+        header: 'KYC',
+        width: 100,
+        cell: (m) => (
+          <Badge variant="outline" className="text-[10px] capitalize whitespace-nowrap">
+            {m.verificationStatus}
+          </Badge>
+        ),
+        exportValue: (m) => m.verificationStatus,
+      },
+      {
+        id: 'account',
+        header: 'Account',
+        width: 90,
+        cell: (m) => (
+          <Badge variant={m.accountStatus === 'active' ? 'default' : 'secondary'} className="text-[10px] capitalize whitespace-nowrap">
+            {m.accountStatus}
+          </Badge>
+        ),
+        exportValue: (m) => m.accountStatus,
+      },
+      {
+        id: 'risk',
+        header: 'Risk',
+        width: 60,
+        cell: (m) => <OpsTableCell mono className="text-xs whitespace-nowrap">{m.riskScore}</OpsTableCell>,
+        exportValue: (m) => m.riskScore,
+      },
+      {
+        id: 'actions',
+        header: '',
+        width: 70,
+        pinRight: true,
+        cell: (m) => (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 text-[11px]"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleViewMerchant(m.id);
+            }}
+          >
+            View
+          </Button>
+        ),
+      },
+    ],
+    [onSelectMerchant, router]
+  );
 
   return (
     <div className="space-y-6">
@@ -149,13 +226,13 @@ export default function MerchantList({
       <Card className="p-4">
         <div className="flex gap-3 flex-col md:flex-row md:items-center md:justify-between">
           <div className="flex gap-2 w-full md:w-1/2">
-            <Input
+            <DebouncedSearchInput
               aria-label="Search merchants"
               placeholder="Search by name, ID, email or phone"
               value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setPage(1);
+              onDebouncedChange={(value) => {
+                setQuery(value)
+                setPage(1)
               }}
             />
             <Button
@@ -252,119 +329,19 @@ export default function MerchantList({
         </div>
 
         <div className="mt-4">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Business</TableHead>
-                <TableHead>Merchant ID</TableHead>
-                <TableHead>Registered</TableHead>
-                <TableHead>Verification</TableHead>
-                <TableHead>Account</TableHead>
-                <TableHead>Action</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visible.map((m) => (
-                <TableRow key={m.id}>
-                  <TableCell className="font-medium">{m.businessName}</TableCell>
-                  <TableCell className="font-mono text-sm">{m.id}</TableCell>
-                  <TableCell>{m.registrationDate}</TableCell>
-                  <TableCell>
-                    <span
-                      role="status"
-                      aria-label={`Verification status: ${m.verificationStatus}`}
-                      className="px-2 py-0.5 rounded text-xs font-medium"
-                      style={{
-                        backgroundColor:
-                          m.verificationStatus === "approved"
-                            ? "var(--color-success-bg)"
-                            : m.verificationStatus === "rejected"
-                            ? "var(--color-error-bg)"
-                            : "var(--color-warning-bg)",
-                        color:
-                          m.verificationStatus === "approved"
-                            ? "var(--color-success-foreground)"
-                            : m.verificationStatus === "rejected"
-                            ? "var(--color-error-foreground)"
-                            : "var(--color-warning-foreground)",
-                      }}
-                    >
-                      {m.verificationStatus}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    <span
-                      role="status"
-                      aria-label={`Account status: ${m.accountStatus}`}
-                      className="px-2 py-0.5 rounded text-xs font-medium"
-                      style={{
-                        backgroundColor:
-                          m.accountStatus === "active"
-                            ? "var(--color-success-bg-weak)"
-                            : "var(--color-error-bg)",
-                        color:
-                          m.accountStatus === "active"
-                            ? "var(--color-success-foreground)"
-                            : "var(--color-error-foreground)",
-                      }}
-                    >
-                      {m.accountStatus}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleViewMerchant(m.id)}
-                      aria-label={`View details for ${m.businessName}`}
-                    >
-                      View
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-            <TableCaption>
-              {total} merchants — page {page} of {pages}
-            </TableCaption>
-          </Table>
-
-          <div className="mt-4">
-            <Pagination>
-              <PaginationContent>
-                <PaginationItem>
-                  <PaginationPrevious 
-                    href="#"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setPage((p) => Math.max(1, p - 1));
-                    }}
-                    className={page === 1 ? 'pointer-events-none opacity-50' : ''}
-                  />
-                </PaginationItem>
-                
-                <PaginationItem>
-                  <PaginationLink href="#" onClick={(e) => e.preventDefault()} isActive>
-                    {page}
-                  </PaginationLink>
-                </PaginationItem>
-                
-                <PaginationItem>
-                  <PaginationNext 
-                    href="#"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setPage((p) => Math.min(pages, p + 1));
-                    }}
-                    className={page === pages ? 'pointer-events-none opacity-50' : ''}
-                  />
-                </PaginationItem>
-              </PaginationContent>
-            </Pagination>
-            <div className="text-center text-sm text-muted-foreground mt-2">
-              Showing {(page - 1) * perPage + 1}–{Math.min(page * perPage, total)} of {total}
-            </div>
-          </div>
+          <OpsDataTable
+            storageKey="merchants-list-table"
+            columns={columns}
+            data={visible}
+            getRowKey={(m) => m.id}
+            onRowClick={(m) => handleViewMerchant(m.id)}
+            pageSize={perPage}
+            page={page}
+            onPageChange={(p) => setPage(p)}
+            totalRows={total}
+            defaultDense
+            exportFilename="merchants"
+          />
         </div>
       </Card>
     </div>

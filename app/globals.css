@@ -13,13 +13,13 @@
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.15 0 0);
 
-  /* Primary: Brand Green #448a33 */
-  --primary: oklch(0.52 0.12 140);
+  /* Primary: neutral slate for ops UI; brand green reserved for accents */
+  --primary: oklch(0.28 0.02 250);
   --primary-foreground: oklch(0.99 0 0);
 
-  /* Secondary: Brand Blue #3b5a65 */
-  --secondary: oklch(0.38 0.04 220);
-  --secondary-foreground: oklch(0.99 0 0);
+  /* Secondary: subtle brand teal */
+  --secondary: oklch(0.96 0.01 220);
+  --secondary-foreground: oklch(0.28 0.02 250);
 
   --muted: oklch(0.96 0 0);
   --muted-foreground: oklch(0.5 0 0);
@@ -31,7 +31,7 @@
 
   --border: oklch(0.9 0 0);
   --input: oklch(0.9 0 0);
-  --ring: oklch(0.52 0.12 140);
+  --ring: oklch(0.28 0.02 250);
 
   /* Chart colors using brand palette */
   --chart-1: oklch(0.52 0.12 140);
@@ -40,7 +40,13 @@
   --chart-4: oklch(0.45 0.08 200);
   --chart-5: oklch(0.58 0.1 150);
 
-  --radius: 0.5rem;
+  --radius: 0.75rem;
+
+  /* Card elevation tokens */
+  --vs-shadow-sm: 0 1px 2px 0 oklch(0 0 0 / 0.04);
+  --vs-shadow-md: 0 1px 3px 0 oklch(0 0 0 / 0.06), 0 1px 2px -1px oklch(0 0 0 / 0.06);
+  --vs-shadow-card: var(--vs-shadow-sm);
+  --vs-radius-card: 0.75rem;
 
   /* Sidebar colors */
   --sidebar: oklch(0.99 0 0);
@@ -61,13 +67,11 @@
   --popover: oklch(0.15 0 0);
   --popover-foreground: oklch(0.96 0 0);
 
-  /* Primary: Lighter green for dark mode */
-  --primary: oklch(0.6 0.14 140);
-  --primary-foreground: oklch(0.12 0 0);
+  --primary: oklch(0.92 0.01 250);
+  --primary-foreground: oklch(0.15 0 0);
 
-  /* Secondary: Lighter blue for dark mode */
-  --secondary: oklch(0.45 0.06 220);
-  --secondary-foreground: oklch(0.96 0 0);
+  --secondary: oklch(0.22 0.01 250);
+  --secondary-foreground: oklch(0.92 0.01 250);
 
   --muted: oklch(0.2 0 0);
   --muted-foreground: oklch(0.65 0 0);
@@ -213,4 +217,131 @@
   .text-brand-blue { color: var(--color-brand-blue); }
   .bg-brand-blue { background-color: var(--color-brand-blue); }
   .border-brand-blue { border-color: var(--color-brand-blue); }
+
+  /* Enterprise surface patterns */
+  .vs-card-shell {
+    @apply rounded-xl border border-border/60 bg-card;
+    box-shadow: var(--vs-shadow-card);
+  }
+  .vs-data-card {
+    @apply rounded-xl border border-border/60 bg-card overflow-hidden;
+    box-shadow: var(--vs-shadow-card);
+  }
+  .vs-stat-card {
+    @apply rounded-xl border border-border/60 bg-card p-5;
+    box-shadow: var(--vs-shadow-card);
+    background-image: linear-gradient(
+      135deg,
+      oklch(1 0 0 / 0.6) 0%,
+      oklch(0.98 0.005 250 / 0.4) 100%
+    );
+  }
+  .dark .vs-stat-card {
+    background-image: linear-gradient(
+      135deg,
+      oklch(0.16 0 0 / 0.8) 0%,
+      oklch(0.14 0.01 250 / 0.6) 100%
+    );
+  }
+  .vs-table-shell {
+    @apply w-full min-w-0 rounded-xl border border-border/60 bg-card overflow-hidden;
+    box-shadow: var(--vs-shadow-card);
+  }
+  .vs-page-stack {
+    @apply space-y-5;
+  }
+  .vs-section-title {
+    @apply text-sm font-medium uppercase tracking-wide text-muted-foreground;
+  }
+  .vs-icon-circle {
+    @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground;
+  }
+  .vs-trend-chip {
+    @apply inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-medium;
+  }
+  .vs-trend-chip-up {
+    @apply bg-emerald-500/10 text-emerald-700 dark:text-emerald-400;
+  }
+  .vs-trend-chip-down {
+    @apply bg-red-500/10 text-red-700 dark:text-red-400;
+  }
+  .vs-alert-row {
+    @apply rounded-lg border border-border/60 bg-card px-3 py-3 border-l-[3px];
+  }
+  .vs-alert-critical {
+    @apply border-l-red-500;
+  }
+  .vs-alert-warning {
+    @apply border-l-amber-500;
+  }
+  .vs-alert-info {
+    @apply border-l-sky-600 dark:border-l-sky-400;
+  }
+  .vs-empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-width: 0;
+    padding: 3rem 1.5rem;
+    text-align: center;
+  }
+  .vs-empty-state-icon {
+    display: flex;
+    height: 3rem;
+    width: 3rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    margin-bottom: 1rem;
+    background-color: var(--muted);
+    color: var(--muted-foreground);
+  }
+  .vs-empty-state-body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    width: 100%;
+    max-width: 28rem;
+    min-width: 12rem;
+  }
+  .vs-empty-state-title {
+    display: block;
+    width: 100%;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.5;
+    color: var(--foreground);
+    white-space: normal;
+    overflow-wrap: break-word;
+    word-wrap: break-word;
+  }
+  .vs-empty-state-description {
+    display: block;
+    width: 100%;
+    font-size: 0.875rem;
+    line-height: 1.625;
+    color: var(--muted-foreground);
+    white-space: normal;
+    overflow-wrap: break-word;
+    word-wrap: break-word;
+  }
+  .vs-empty-state-action {
+    margin-top: 1rem;
+  }
+  .vs-prose-block {
+    @apply w-full min-w-0 max-w-prose text-sm text-muted-foreground whitespace-normal break-words leading-relaxed;
+  }
+  .vs-prose-title {
+    @apply w-full min-w-0 text-sm font-medium text-foreground whitespace-normal break-words;
+  }
+  .vs-status-dot {
+    @apply h-2 w-2 shrink-0 rounded-full;
+  }
+  .vs-progress-track {
+    @apply h-1.5 w-full overflow-hidden rounded-full bg-muted;
+  }
 }
